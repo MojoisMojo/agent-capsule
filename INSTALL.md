@@ -1,6 +1,6 @@
 # Install Agent Capsule
 
-Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. Otherwise, [install the generic Skill](#other-agents) if supported or use the local CLI.
+First [choose the release and installation method](#1-choose-the-release-and-host). Verify the CLI version before using it to configure clients.
 
 Run each command yourself with [host permissions](#permissions-in-chat) and check its result. Keep commands and diagnostics out of chat unless requested. Without a local shell, use the host’s plugin manager if supported. If neither route is available, give one next step, such as opening this request in a local agent.
 
@@ -53,15 +53,18 @@ npm install -g agent-capsule@latest --no-fund --no-audit
 
 Verify the installed version with `cap --version --json` using the selected launcher. If it differs from the requested release, check the prefix and PATH before configuring clients. Use the installed CLI's help and bundled instructions for feature support.
 
-For CLI only, [report back](#5-report-back). For a client without a dedicated integration, go to [Other agents](#other-agents) and skip global setup.
+For a CLI-only install, skip client setup and [report the result](#5-report-back).
 
-Setup configures detected clients and can sync older enabled plugins to the CLI version. Check existing plugin versions first. Get approval for any upgrade once and preserve disabled plugins.
+Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. For clients without a dedicated integration, skip global setup and follow the [generic Skill setup instructions](#other-agents).
 
-Run `cap setup --json`, then separately `cap doctor --json`. If the user requested a single integration, use the [host options](#route-by-host) instead of the full setup. Then [verify the integration](#4-verify-the-result).
+Setup can upgrade older enabled plugins to the CLI version. Check existing versions first, get approval once for any upgrades and preserve disabled plugins.
+
+- **Specific clients** — Use the [host options](#route-by-host) for the requested clients. If an option also configures other clients, ask before expanding the scope.
+- **Default setup** — For all detected clients, run `cap setup --json`, then separately `cap doctor --json`. [Verify the result](#4-verify-the-result).
 
 ### Other agents
 
-If the client cannot load Skills, [continue with the CLI](#5-report-back).
+If the client cannot load Skills, skip Skill installation and [report that the CLI is ready](#5-report-back).
 
 1. Use `skills/agent-capsule/` from the installed package. It contains `SKILL.md` and `recall/README.md`. If either file is missing, take the same folder from the `dev` branch of `agentcapsule/agent-capsule` on GitHub. Keep the selected CLI version.
 2. Check which copy the client loads. For an existing Skill, including an older single-file copy, use the original installer or update the same location with approval. Preserve custom files and symlinks.
