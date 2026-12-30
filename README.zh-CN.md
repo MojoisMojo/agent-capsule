@@ -146,3 +146,13 @@ cap move 1 --to dsh
 </p>
 
 Agent Capsule 是独立社区项目，与各客户端厂商无隶属关系。[MIT 许可证](LICENSE) · [评测数据许可证](benchmark/context-bench/LICENSE) · [来源声明](benchmark/NOTICE.md)
+
+## 贡献者
+
+感谢每一位参与 Agent Capsule 开发、测试和[官网](https://github.com/agentcapsule/capsule-landing)设计的伙伴。
+
+[![Agent Capsule 贡献者](https://contributors-img.web.app/image?repo=agentcapsule/agent-capsule&max=105&columns=15)](https://github.com/agentcapsule/agent-capsule/graphs/contributors)
+
+### [Capsule Recap](https://github.com/agentcapsule/recap) 致谢
+
+[![Capsule Recap 贡献者](https://contributors-img.web.app/image?repo=agentcapsule/recap&max=105&columns=15)](https://github.com/agentcapsule/recap/graphs/contributors)
