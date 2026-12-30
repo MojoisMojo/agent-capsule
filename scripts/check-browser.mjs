@@ -389,7 +389,25 @@ try{
 
     // A signed-out Gemini page can advertise the download as an /app/ link.
     // Resume whichever site signs in first, and retain its selected account.
-    mock[gem]='<nav><a href="/app/download">Get app</a></nav><a data-test-id="sign-in-button">Sign in</a>';
+    // The real Gemini rail can stay mounted across login and verification.
+    // A localized account label and an empty home page give no other ready signal.
+    mock[gem]=`<nav><a href="/app/download">Get app</a></nav>
+      <a data-test-id="sign-in-button">Sign in</a>
+      <button aria-label="Open sidebar" onclick="window.wrong=true;document.querySelector('nav').replaceChildren()">Other</button>
+      <form><button type="button" data-test-id="side-nav-menu-button" aria-expanded="false" onclick="window.wrong=true">Other</button></form>
+      <main><chat-app-side-nav-menu-button><side-nav-sparkle-button>
+        <button data-test-id="side-nav-sparkle-button" aria-expanded="false">Menu</button>
+      </side-nav-sparkle-button></chat-app-side-nav-menu-button></main>
+      <script>
+        window.opens=0;
+        document.querySelector('side-nav-sparkle-button button').onclick=function(){
+          window.opens++;
+          setTimeout(()=>{
+            this.ariaExpanded='true';
+            document.querySelector('nav').innerHTML='<a href="/u/2/app/abc">Selected</a><a href="/u/1/app/xyz">Other</a>';
+          },2500);
+        };
+      </script>`;
     mock[dou]='<main aria-hidden="true"><button data-testid="to_login_button">登录</button></main><div role="dialog">Promotion</div>';
     const all=await createPage(cli('recall','--harness','chatgpt,gemini,doubao-web').browser.url);
     await waitFor(all,waiting);
@@ -397,9 +415,24 @@ try{
     assert.match(await all.evaluate('document.getElementById("state").textContent'),/ChatGPT.*Gemini.*Doubao/);
     assert.equal(await all.evaluate('document.getElementById("found").textContent'),'0');
     const account='https://gemini.google.com/u/2/app';
-    mock[account+'/abc']='<model-response><message-content>second-first</message-content></model-response>';
-    await (await worker(gem)).evaluate(`history.replaceState(null,"","/u/2/app");
-      document.body.innerHTML='<nav><a href="/u/2/app/abc">Selected</a><a href="/u/1/app/xyz">Other</a></nav>'`);
+    let resumedReads=0;
+    mock[account+'/abc']=()=>{resumedReads++;return '<model-response><message-content>second-first</message-content></model-response>'};
+    const gemTab=await worker(gem);
+    const clicks=()=>gemTab.evaluate('[window.opens,!!window.wrong]');
+    assert.deepEqual(await clicks(),[0,false]);
+    await gemTab.evaluate(`history.replaceState(null,"","/u/2/app");
+      document.querySelector('[data-test-id="sign-in-button"]').outerHTML=
+        '<a aria-label="Compte Google"></a><div role="dialog"><input autocomplete="one-time-code"></div>'`);
+    await pause(2300);
+    assert.ok(await all.evaluate(waiting));
+    assert.deepEqual(await clicks(),[0,false]);
+    await gemTab.evaluate('document.querySelector("[role=dialog]").remove();history.replaceState(null,"","/app?authuser=2")');
+    await pause(2000);
+    assert.deepEqual(await clicks(),[0,false]);
+    await gemTab.evaluate('history.replaceState(null,"","/u/2/app")');
+    await waitFor(gemTab,'window.opens===1',55);
+    await waitFor(gemTab,'!!document.querySelector("nav a[href*=abc]")');
+    assert.deepEqual(await clicks(),[1,false]);
     await waitFor(all,'document.getElementById("receipt").textContent.includes("1 new")',180);
     await waitFor(all,waiting);
     assert.doesNotMatch(await all.evaluate('document.getElementById("state").textContent'),/Gemini/);
@@ -409,6 +442,7 @@ try{
     const warning=await all.evaluate('document.getElementById("warnings").textContent');
     assert.match(warning,/ChatGPT.*incomplete.*Doubao.*incomplete/);
     assert.doesNotMatch(warning,/Gemini/);
+    assert.equal(resumedReads,1);
     assert.equal(cli('history','second-first').items.length,1);
     const log=await all.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json())');
     assert.deepEqual(log.sites.map(s=>s.reason),['login','settled','login']);

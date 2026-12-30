@@ -740,14 +740,18 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   // inside a message.
   // In Gemini's collapsed rail the list still exists, but it contains
   // placeholders instead of anchors. This can happen between two chats.
-  const toggles = ['button[data-testid="open-sidebar-button"]','button[aria-label="Open sidebar"]','button[aria-label="打开边栏"]'];
-  // The actual Gemini menu lives inside main, as does the transcript.
+  // Use Gemini's own controls throughout discovery and navigation, just
+  // as in signInStatus. Only the known rail may appear inside main.
   const rail = 'chat-app-side-nav-menu-button > side-nav-sparkle-button > button[data-test-id="side-nav-sparkle-button"][aria-expanded="false"]';
-  if (!chat && !doubao) toggles.push('button[data-test-id="side-nav-menu-button"][aria-expanded="false"]',rail);
-  const toggle = [...document.querySelectorAll(toggles.join(","))].find(node =>
-    visible(node) && !node.closest('form,[contenteditable="true"]') && node.ariaExpanded !== "true" &&
-    (!node.closest("main") || !chat && node.matches(rail)));
-  if (toggle && !doubao) toggle.click();
+  const toggles = chat ? 'button[data-testid="open-sidebar-button"],button[aria-label="Open sidebar"],button[aria-label="打开边栏"]' :
+    'button[data-test-id="side-nav-menu-button"][aria-expanded="false"],' + rail;
+  const toggle = !doubao && [...document.querySelectorAll(toggles)].find(node => {
+    if (!visible(node)) return false;
+    if (chat) return !node.closest('main,form,[contenteditable="true"]') && node.ariaExpanded !== "true";
+    return !node.form && !node.closest('form,[contenteditable],:disabled,[aria-disabled="true"],pre,code,message-content,.markdown') &&
+      (!node.closest("main") || node.matches(rail));
+  });
+  if (toggle) toggle.click();
   if (!job && !wanted) { scan(); return report("snapshot"); }
   // A large sidebar can still be growing after two minutes. Keep going
   // while new links arrive, with both a stall and an overall bound.

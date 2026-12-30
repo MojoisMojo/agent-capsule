@@ -746,7 +746,7 @@ async function* collect(run, service) {
       if (data?.reason === "login" || data?.issue === "login") {
         entry.pending = items.length - i;
         entry.reason = "login";
-        yield {reason:"login", document:data.document};
+        yield {reason:"login", document:data.document, account:account(new URL(item.url).pathname) || "/"};
         run.progress = progress;
         entry.reason = result.reason;
         // Never retry a previously discovered chat in another Gemini account.
@@ -882,14 +882,18 @@ function closeWaitingTabs(run) {
 }
 
 // Watch only the parked work tab. An OAuth redirect may temporarily leave
-// our host permissions. Never navigate, click or send requests while waiting.
-async function signedIn(run, task, staleDocument) {
+// our host permissions. The only interaction allowed here is expanding
+// Gemini's collapsed sidebar on the returning account's chat home.
+async function signedIn(run, task, {document:staleDocument, account:chatAccount}) {
   const {tab,service} = task;
+  // Initial discovery may follow the user's account choice. A previously
+  // listed chat pins its account, including the default "/" account.
+  const expected = chatAccount || account(new URL(service.home).pathname) || null;
   while (!run.stop && run.waiting.has(tab)) {
     const ready = await bounded(async () => {
       const current = await chrome.tabs.get(tab);
       if (!current.url?.startsWith(service.site + "/")) return false;
-      const status = await guarded(tab,signInStatus,[service.site,true]);
+      const status = await guarded(tab,signInStatus,[service.site,true,expected]);
       if (status?.error === "rateLimited") return true;
       // An API 401 can leave the old chat UI mounted. Require a login
       // transition or a new document before trusting that UI again.
@@ -951,7 +955,7 @@ async function collectSites(run, selected) {
         task.userTab = run.userTab;
         task.window = run.window;
         run.waiting.set(task.tab,task);
-        task.ready = signedIn(run,task,step.value.document);
+        task.ready = signedIn(run,task,step.value);
         run.tab = run.reading = undefined;
         field(service.id + "Pause").textContent = service.name + t(" · Sign-in needed", " · 需要登录");
       }

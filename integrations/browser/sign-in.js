@@ -1,6 +1,6 @@
-// Injected into a selected site's work tab. Only inspect visible site controls.
+// Injected into a selected site's work tab. Only use visible site controls.
 // Text in a chat, a missing sidebar or a slow document cannot establish logout.
-export function signInStatus(site, waiting = false) {
+export function signInStatus(site, waiting = false, expectedAccount = null) {
   if (location.origin !== site || document.readyState === "loading") return;
   const status = performance.getEntriesByType("navigation")[0]?.responseStatus;
   if (status >= 400 && status !== 401 || !navigator.onLine) return;
@@ -40,5 +40,24 @@ export function signInStatus(site, waiting = false) {
   const messages = '[data-message-author-role],[data-turn-key],user-query,model-response,[data-testid="union_message"]';
   const transcript = [...document.querySelectorAll(messages)].some(node =>
     !node.closest('[hidden],[inert],[aria-hidden="true"]') && node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
-  return {document:performance.timeOrigin, ready:shown(account) || transcript};
+  const result = {document:performance.timeOrigin, ready:shown(account) || transcript};
+  if (result.ready || site !== "https://gemini.google.com") return result;
+
+  // A localized Gemini home can have no recognizable account label or
+  // chat links until the rail opens. The menu itself is not proof of login.
+  const home = /^(\/(?:u\/\d+\/)?)app\/?$/.exec(location.pathname);
+  if (!home || expectedAccount && home[1] !== expectedAccount ||
+      new URL(location.href).searchParams.has("authuser")) return result;
+  const rail = 'chat-app-side-nav-menu-button > side-nav-sparkle-button > button[data-test-id="side-nav-sparkle-button"][aria-expanded="false"]';
+  const menu = 'button[data-test-id="side-nav-menu-button"][aria-expanded="false"]';
+  const toggle = [...document.querySelectorAll(menu + "," + rail)].find(node =>
+    visible(node) && !node.form && !node.closest('form,[contenteditable],:disabled,[aria-disabled="true"]') &&
+    (!node.closest("main") || node.matches(rail)));
+  // Polling must not keep clicking a slow or unresponsive control.
+  const tried = globalThis.capsuleSignInMenus ??= new WeakSet();
+  if (toggle && !tried.has(toggle)) {
+    tried.add(toggle);
+    toggle.click();
+  }
+  return result;
 }
