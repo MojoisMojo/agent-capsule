@@ -25,8 +25,10 @@ function readerFingerprint(harness: string): string {
   const files = here.endsWith('.js') ? [here] : [
     'session-cache.ts','session-plane.ts','native-objects.ts','session-io.ts','harnesses/catalog.ts','harnesses/registry.ts','harnesses/'+harness+'/adapter.ts','harnesses/worker-spool.ts','harness-compatibility.ts','image.ts','adapter.ts','restore-history.ts','pi-linear-spool.ts','pi-view.ts','paths.ts','pem-markers.ts','stream-sanitizer.ts','codex-rollout.ts','desktop-text.ts','worktree-roots.ts','tool-provenance.ts','tool-dialects-catalog.ts',
   ].map(name=>join(dirname(here),name));
-  if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts'].map(name=>join(dirname(here),name)));
-  if (harness==='codex' && !here.endsWith('.js')) files.push(...['codex-lineage.ts','codex-io.ts','zstd-frames.ts'].map(name=>join(dirname(here),name)));
+  // A changed process decoder can change the View of an unchanged log.
+  // Direct library builds must invalidate the same evidence as bundled CLIs.
+  if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts','process-status.ts'].map(name=>join(dirname(here),name)));
+  if (harness==='codex' && !here.endsWith('.js')) files.push(...['codex-lineage.ts','codex-io.ts','zstd-frames.ts','process-status.ts','fold-tool-result.ts'].map(name=>join(dirname(here),name)));
   if (harness === 'pi' || harness === 'dsh') {
     files.push(fileURLToPath(new URL('capture-worker.js',dist)),fileURLToPath(new URL('projection-'+harness+'.js',dist)));
   }

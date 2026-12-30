@@ -1,4 +1,5 @@
 import type {DatabaseSync} from './sqlite.ts';
+import {recordedProcess} from './process-status.ts';
 import type {Harness,Json,RecordValue} from './types.ts';
 
 const object=(value:unknown):value is RecordValue=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -13,15 +14,31 @@ const unknown=(source='not-recorded'):Status=>({state:'unknown',source});
 
 /** Codex can persist a typed process event in addition to its text envelope.
  * Keep the index disk-backed and refuse conflicting status for reused call IDs. */
-export function codexExitIndex(db:DatabaseSync,rows:Iterable<RecordValue>) {
-  db.exec('CREATE TABLE codex_exits(call_id TEXT PRIMARY KEY, code INTEGER)');
-  const add=db.prepare('INSERT INTO codex_exits VALUES(?,?) ON CONFLICT(call_id) DO UPDATE SET code=NULL');
+export function codexExitIndex(db:DatabaseSync,rows:Iterable<RecordValue>,activeView=false) {
+  db.exec('CREATE TABLE codex_exits(call_id TEXT PRIMARY KEY, calls INTEGER, events INTEGER, code INTEGER)');
+  const add=db.prepare('INSERT INTO codex_exits VALUES(?,?,?,?) ON CONFLICT(call_id) DO UPDATE SET '+
+    'calls=calls+excluded.calls, events=events+excluded.events, code=coalesce(excluded.code,code)');
+  const call=(p:RecordValue)=>{
+    const id=p.call_id??(p.type==='local_shell_call'?p.id:undefined);
+    if(typeof id==='string' && ['function_call','custom_tool_call','local_shell_call'].includes(String(p.type)))
+      add.run(id,1,0,null);
+  };
   for(const row of rows){
     const p=row.payload;
-    if(row.type==='event_msg'&&object(p)&&p.type==='exec_command_end'&&typeof p.call_id==='string'&&integer(p.exit_code))
-      add.run(p.call_id,p.exit_code);
+    if(!object(p))continue;
+    if(row.type==='response_item')call(p);
+    // A malformed completion is still evidence that the native lifecycle
+    // was recorded. Count it so an older receipt, fallback frame or second
+    // event cannot silently turn a corrupt result into an established pass.
+    if(row.type==='event_msg'&&p.type==='exec_command_end'&&typeof p.call_id==='string')
+      add.run(p.call_id,0,1,integer(p.exit_code)?p.exit_code:null);
+    // The normal View resets at a compaction. Teaching exports read all turns.
+    if(activeView&&row.type==='compacted'){
+      db.exec('DELETE FROM codex_exits');
+      if(Array.isArray(p.replacement_history))for(const item of p.replacement_history)if(object(item))call(item);
+    }
   }
-  const get=db.prepare('SELECT code FROM codex_exits WHERE call_id=?');
+  const get=db.prepare('SELECT CASE WHEN calls=1 AND events=1 THEN code END AS code FROM codex_exits WHERE call_id=? AND events>0');
   return (id:string)=>get.get(id)?.code;
 }
 
@@ -52,7 +69,8 @@ function shellStatus(harness:Harness,call:RecordValue,result:RecordValue,dialect
   const args=object(call.arguments)?call.arguments:{},name=String(call.name);
   if(!shellTool(harness,name,args))return;
   const simple=name.replace(/^functions\./,'');
-  const includes=(names:Json|undefined)=>Array.isArray(names)&&(names.includes(name)||names.includes(simple));
+  const includes=(names:Json|undefined)=>Array.isArray(names)&&(names.includes(name)||names.includes(simple)||
+    harness==='codex' && names.includes('functions.'+simple));
   if(includes(dialect?.custom)||(dialect?.provenance==='registry-source'&&!includes(dialect.builtins)))return unknown('custom-tool');
   const confirmedBuiltin=includes(dialect?.builtins);
   const text=typeof result.content==='string'?result.content:Array.isArray(result.content)&&result.content.length===1&&object(result.content[0])&&
@@ -60,13 +78,15 @@ function shellStatus(harness:Harness,call:RecordValue,result:RecordValue,dialect
   if(harness==='codex'){
     if(processCode===null)return unknown('ambiguous-native-events');
     if(integer(processCode))return exited(processCode,'codex-exec-command-end');
-    return codexStatus(text,name);
+    return recordedProcess(result.capsuleHistory)??recordedProcess(result.details)??codexStatus(text,name);
   }
   const details=object(result.details)?result.details:undefined,structured=object(result.structuredContent)?result.structuredContent:undefined;
   if(typeof details?.signal==='string'&&/^SIG[A-Z0-9]{1,12}$/.test(details.signal))return {state:'interrupted',source:'tool-metadata',signal:details.signal};
   if(integer(details?.exitCode))return exited(details.exitCode,'tool-metadata');
   if(integer(structured?.exit_code))return exited(structured.exit_code,'tool-metadata');
   if(harness==='pi'){
+    const history=recordedProcess(details);
+    if(history)return history;
     if(confirmedBuiltin&&result.isError===false)return exited(0,'pi-bash-success');
     // Pi appends the status on a fresh paragraph to a failed built-in call.
     // Require both native error metadata and the complete trailing paragraph.
@@ -90,6 +110,23 @@ function shellStatus(harness:Harness,call:RecordValue,result:RecordValue,dialect
   return annotation?{state:'unknown',source:'dsh-text-only',terminalAnnotation:annotation[1]}:unknown();
 }
 
+// A native completion supersedes provisional import annotations, including
+// failure bits retained on a calls-only export.
+function codexError(status:Status,message:RecordValue){
+  if((status.source==='not-recorded'||status.source==='capsule-history') &&
+    object(message.capsuleHistory)&&message.capsuleHistory.toolError===true)return true;
+  return status.state==='exited'&&status.exitCode!==0;
+}
+
+/** Keep the original content untouched. An unknown exit is not a successful exit. */
+export function codexResult(call:RecordValue,message:RecordValue,dialect:RecordValue|undefined,processCode:unknown):RecordValue {
+  const status=shellStatus('codex',call,message,dialect,processCode);
+  const {capsuleHistory,...plain}=message;
+  if(!status || status.source==='custom-tool')return plain;
+  const details=object(message.details)?message.details:{};
+  return {...plain,isError:codexError(status,message),details:{...details,processStatus:status}};
+}
+
 export function resultOutputBytes(message:RecordValue) {
   return Buffer.byteLength(JSON.stringify([message.content,message.details??null,...(message.structuredContent!==undefined?[message.structuredContent]:[])]));
 }
@@ -101,9 +138,8 @@ export function foldResult(harness:Harness,call:RecordValue,message:RecordValue,
   const status=shellStatus(harness,call,message,dialect,processCode);
   if(status){
     details.processStatus=status;
-    // Codex's native function_call_output has no isError bit. The ordinary
-    // view estimates it from output text; only carry a verifiable shell error.
-    if(harness==='codex')fields.isError=status.state==='exited'&&status.exitCode!==0;
+    // Codex's native function_call_output has no isError bit.
+    if(harness==='codex')fields.isError=codexError(status,message);
     if(status.state==='exited'){
       details.exitCode=status.exitCode;
     }

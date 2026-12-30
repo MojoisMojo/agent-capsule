@@ -1,4 +1,5 @@
 import {sessionTitle} from './desktop-text.ts';
+import {processReceipt,claudeProcessContent} from './process-status.ts';
 import {createHash} from 'node:crypto';
 import type {Json,RecordValue} from './types.ts';
 import {verifiedVersions} from './harness-compatibility.ts';
@@ -30,6 +31,7 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     }
     if (input.role==='toolResult') {
       if (typeof input.toolCallId!=='string' || !pending.delete(input.toolCallId)) throw new Error('Unpaired incoming Claude tool result');
+      content=claudeProcessContent(input,content);
       content=[{type:'tool_result',tool_use_id:input.toolCallId,content,is_error:input.isError===true}];
     } else if (pending.size && role==='user') throw new Error('Incoming Claude history interrupted an open tool call');
     if (input.role==='system') content.unshift({type:'text',text:'[Project instructions captured from the source harness]'});
@@ -43,7 +45,8 @@ export function* claudeFromView(messages:Iterable<RecordValue>,cwd:string,sessio
     if(!summary && !title && input.role==='user' && (title=sessionTitle(input.content)))
       yield {type:'custom-title',customTitle:title,sessionId};
     yield {type:role,...(summary ? {isMeta:true,capsuleCompactionContext:true} : input.role==='system' ? {isMeta:true} : {}),uuid,parentUuid,sessionId,cwd,version:verifiedVersions.claude,isSidechain:false,userType:'external',
-      timestamp:'2000-01-01T00:00:00.000Z',agentGoImport:1,message};
+      timestamp:'2000-01-01T00:00:00.000Z',agentGoImport:1,message,
+      ...(input.role==='toolResult' && input.toolName==='Bash'?processReceipt(input):{})};
     parentUuid=uuid;
   }
   if (pending.size) throw new Error('Claude import ended with unresolved tool calls');

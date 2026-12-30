@@ -5,7 +5,7 @@ import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './claude-import.ts';
-import {codexExitIndex,foldResult,resultOutputBytes} from './fold-tool-result.ts';
+import {codexExitIndex,codexResult,foldResult,resultOutputBytes} from './fold-tool-result.ts';
 import {dshAuthoredView} from './dsh-authored-view.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
@@ -112,7 +112,7 @@ function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync,selectedLeaf
     const message=row.message;
     const content=Array.isArray(message.content)?message.content.filter((b:RecordValue)=>!['thinking','redacted_thinking'].includes(String(b.type))):message.content;
     const projected:RecordValue[]=[];
-    projectClaudeMessage({...message,content},pending,m=>projected.push(m));
+    projectClaudeMessage({...message,content},pending,m=>projected.push(m),row.agentGoImport===1?row.capsuleProcessStatus:undefined);
     yield* projected;
   }
   if(pending.size)throw new Error('Incomplete Claude teaching tool history');
@@ -213,7 +213,12 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const env=sourceHeader.agentGoEnvironment;
   if(options.content?.paths==='keep'&&env&&typeof env==='object'&&!Array.isArray(env))
     header.agentGoEnvironment=fields(env,['version','home','workspaceAlias']);
-  const nativeExit=!depth&&image.harness==='codex'?codexExitIndex(db,jsonLines(nativeBytes(store,image))):undefined;
+  // Selecting turns rebuilds Codex messages from native rows. Join typed
+  // outcomes before reducing calls to their error bit and omitted body.
+  // Text-only projections drop results entirely and need no extra pass.
+  // Inherited sessions already use the effective View with its own boundary.
+  const nativeExit=depth!=='text'&&image.harness==='codex'&&!codexLineageDescriptor(sourceHeader)
+    ?codexExitIndex(db,jsonLines(nativeBytes(store,image))):undefined;
   const input=sourceMessages(store,image,db,options.leaf);
   const automatic=automaticTextShare(options)?answeredText(input,db):undefined;
   const selectedTurns:number[]=[],messages:string[]=[];
@@ -255,7 +260,7 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
       if(bytes>limit){
         message=foldResult(image.harness,call,message,bytes,workspace,header.agentGoToolDialect as RecordValue|undefined,nativeExit?.(id));
         folded++;
-      }
+      }else if(nativeExit)message=codexResult(call,message,header.agentGoToolDialect as RecordValue|undefined,nativeExit(id));
       terminal=false;
     }else if(message.role!=='user')throw new Error('Unsupported selected message role '+message.role);
     if(depth==='text'||depth==='calls'){
