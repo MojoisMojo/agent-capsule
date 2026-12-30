@@ -1,6 +1,6 @@
 # Install Agent Capsule
 
-Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. Otherwise, install the generic Skill if supported or use the local CLI.
+Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. Otherwise, [install the generic Skill](#other-agents) if supported or use the local CLI.
 
 Run each command yourself with [host permissions](#permissions-in-chat) and check its result. Keep commands and diagnostics out of chat unless requested. Without a local shell, use the host’s plugin manager if supported. If neither route is available, give one next step, such as opening this request in a local agent.
 
@@ -125,7 +125,7 @@ For a targeted CLI setup, run just the matching setup command and then `cap doct
 
 - **Skills** — `cap setup --skills --json` for Codex, Claude Code and the Skills of detected Antigravity and Pi Roam clients, or `cap setup --antigravity --json` for Antigravity alone. Antigravity also supports `/skills reload`.
 - **Pi** — `cap setup --pi --json`. If settings are `locked`, wait briefly and retry. Keep the extension as the only Capsule entry.
-- **Pi Roam** — use `cap setup --pi-roam --json` when supported. Apply or restart the selected instance for the panel. On the machine running the conversation, check that **Home folder skills** is enabled and `@cap` appears. If an older CLI installed only the panel, install the generic Skill unless a dedicated Skill is already present.
+- **Pi Roam** — use `cap setup --pi-roam --json` when supported. Apply or restart the selected instance for the panel. On the machine running the conversation, check that **Home folder skills** is enabled and `@cap` appears. If an older CLI installed only the panel, [install the generic Skill](#other-agents) unless a dedicated Skill is already present.
 - **DSH Desktop** — open Desktop once and quit fully before external `cap setup --dsh-desktop --json`. If `locked`, wait for pending installs or use the in-app plugin manager. Leave the profile lock intact.
 - **DSH Web linked to the CLI** — keep Web running. Check `dsh`, `pnpm`, the global CLI and the active Web profile separately. In `$DSH_PROFILE_DIR` (usually `$DSH_HOME/profiles/web`), check the dependency, `dsh.profile.bundles`, overrides and installed plugin version. Leave disabled or unverifiable entries alone. For a missing plugin or an approved sync to a newer CLI, run `cap setup --dsh-profile web --json`, then separately `cap doctor --json`. Check `dshWeb.status` and the plugin version.
 - **Standalone installs** — check the current source and ask before upgrading. For DSH use the steps below. For Pi use `pi install npm:agent-capsule@VERSION` with the exact selected release. For Claude Code's marketplace use `/plugin marketplace add agentcapsule/agent-capsule` followed by `/plugin install agent-capsule@agent-capsule`. Use the CLI and Skills route for a requested npm channel. Verify activation in the host and [report back](#5-report-back).
