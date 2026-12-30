@@ -481,8 +481,8 @@ try{
     let attempts=0;
     const list='<div data-testid="flow_chat_sidebar"><a href="/chat/513">Example</a></div>';
     mock[dou]=mock[dou+'513']=list;
-    mock[endpoint]=()=>++attempts===1 ? JSON.stringify({code:401}) :
-      JSON.stringify({downlink_body:{pull_singe_chain_downlink_body:{has_more:false,
+    mock[endpoint]=()=>++attempts===1 ? JSON.stringify({code:401,message:'登录状态验证失败'}) :
+      JSON.stringify({code:0,message:'登录成功',downlink_body:{pull_singe_chain_downlink_body:{has_more:false,
         messages:[{message_id:'1',index_in_conv:1,sender_type:1,content:'signed-back-in'}]}}});
     const expired=await createPage(cli('recall','--harness','doubao-web').browser.url);
     await waitFor(expired,waiting,160);

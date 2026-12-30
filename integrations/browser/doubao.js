@@ -168,12 +168,17 @@ export async function doubaoChat(expected, probe = false, popupId = null, diagno
       data?.BaseResp?.StatusCode ?? data?.error?.code;
     const code = status == null ? undefined : ["number","string"].includes(typeof status) &&
       /^-?\d{1,8}$/.test(String(status)) ? Number(status) : null;
-    const desc = [data?.status_desc,data?.message,data?.msg,data?.err_msg,data?.data?.status_desc,
+    // Explicit statuses take precedence over localized notices. Keep the
+    // text fallback for missing or unrecognized business codes.
+    if (code === 401) return {error:"access",issue:"login",code};
+    if (code === 403) return {error:"access",issue:"denied",code};
+    if (code === 429) return {error:"rateLimited"};
+    const desc = code === 0 ? "" : [data?.status_desc,data?.message,data?.msg,data?.err_msg,data?.data?.status_desc,
       data?.BaseResp?.StatusMessage,data?.error?.message].filter(x => typeof x === "string").join(" ").slice(0,512);
-    if (code === 429 || /频繁|限流|too many|rate limit|频率/i.test(desc)) return {error:"rateLimited"};
-    if (code === 403 || /安全|风控|限制|验证|权限|禁止|denied|forbidden|captcha|verify|blocked/i.test(desc))
+    if (/频繁|限流|too many|rate limit|频率/i.test(desc)) return {error:"rateLimited"};
+    if (/安全|风控|限制|验证|权限|禁止|denied|forbidden|captcha|verify|blocked/i.test(desc))
       return {error:"access",issue:"denied",code};
-    if (code === 401 || /登录|登陆|session expired|sign.in|log.in|unauthenticated/i.test(desc))
+    if (/登录|登陆|session expired|sign.in|log.in|unauthenticated/i.test(desc))
       return {error:"access",issue:"login",code};
     if (/鉴权|token|unauth|authentic/i.test(desc)) return {error:"access",issue:"denied",code};
     const payload = data?.downlink_body ?? data?.data?.downlink_body ?? data?.data ?? data;
@@ -313,12 +318,18 @@ export function installDoubaoSidebar() {
             context.source : value);
       } catch { return stalled; }
       if (!selected()) return {error:"page"};
-      const code = Number(data?.status_code ?? data?.code ?? data?.err_no ?? 0);
-      const desc = [data?.status_desc,data?.message,data?.err_msg].filter(x => typeof x === "string").join(" ").slice(0,512);
-      if (code === 429 || /频繁|限流|频率|too many|rate limit/i.test(desc)) return {error:"rateLimited"};
-      if (code === 403 || /权限|验证|风控|captcha|denied|forbidden/i.test(desc)) return {error:"access"};
-      if (code === 401 || /登录|登陆|log.in|sign.in/i.test(desc))
-        return {error:"access",reason:"login",document:performance.timeOrigin};
+      const status = data?.status_code ?? data?.code ?? data?.err_no;
+      const code = Number(status ?? 0);
+      if (code === 401) return {error:"access",reason:"login",document:performance.timeOrigin};
+      if (code === 403) return {error:"access"};
+      if (code === 429) return {error:"rateLimited"};
+      // A missing status still permits the legacy text fallback.
+      if (status !== 0 && status !== "0") {
+        const desc = [data?.status_desc,data?.message,data?.err_msg].filter(x => typeof x === "string").join(" ").slice(0,512);
+        if (/频繁|限流|频率|too many|rate limit/i.test(desc)) return {error:"rateLimited"};
+        if (/权限|验证|风控|captcha|denied|forbidden/i.test(desc)) return {error:"access"};
+        if (/登录|登陆|log.in|sign.in/i.test(desc)) return {error:"access",reason:"login",document:performance.timeOrigin};
+      }
       const page = data?.downlink_body?.pull_recent_conv_chain_downlink_body;
       if (code !== 0 || !Array.isArray(page?.cells) || page.cells.length > 100) return stalled;
       for (const cell of page.cells) {
