@@ -1,6 +1,6 @@
 import {lstatSync,realpathSync} from 'node:fs';
 import type {DatabaseSync} from '../../sqlite.ts';
-import {readSnapshot} from '../../sqlite-snapshot.ts';
+import {readSnapshot} from '../../platform/sqlite-snapshot.ts';
 import {check,decode,object} from './durable.ts';
 
 // Roam 1.11 reset manifest. Owner names are part of the on-disk identity.

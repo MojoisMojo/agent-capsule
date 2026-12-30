@@ -4,7 +4,7 @@ import {appendFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync
 import {tmpdir} from 'node:os';
 import {delimiter,join,resolve} from 'node:path';
 import {version} from '../package.json' with {type:'json'};
-import {diagnosticError,diagnosticText} from '../src/diagnostic-privacy.ts';
+import {diagnosticError,diagnosticText} from '../src/diagnostics/privacy.ts';
 import {activeRunLog,CommandLog,logPluginCommand,RunLog} from '../src/run-log.ts';
 import {progress} from '../src/progress.ts';
 

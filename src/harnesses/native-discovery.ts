@@ -7,7 +7,7 @@ import {
 } from 'node:fs';
 import {sessionDirectory,workspaceMissing} from '../worktree-roots.ts';
 import {basename,dirname,join} from 'node:path';
-import { createZstdDecompress } from '../zstd.ts';
+import { createZstdDecompress } from '../platform/compression/zstd.ts';
 import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {canonical} from '../object-format.ts';

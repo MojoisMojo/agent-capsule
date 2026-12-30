@@ -2,8 +2,8 @@ import {constants,copyFileSync,lstatSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {SessionChangedError,stamp} from './session-io.ts';
-import {openReadOnlyDatabase,type DatabaseSync} from './sqlite.ts';
+import {SessionChangedError,stamp} from '../session-io.ts';
+import {openReadOnlyDatabase,type DatabaseSync} from '../sqlite.ts';
 
 // Node 22.13 has node:sqlite but treats file: URIs as literal filenames.
 // Probe once with an in-memory URI so errors opening a real store still surface.

@@ -2,7 +2,7 @@
 import {parentPort, type MessagePort} from 'node:worker_threads';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {progressChannel,isStage,type ProgressEvent} from './progress.ts';
-import {diagnosticError} from './diagnostic-privacy.ts';
+import {diagnosticError} from './diagnostics/privacy.ts';
 import {operations, type NativeOperations} from './native-operations.ts';
 
 if(!parentPort)throw new Error('Capsule native I/O requires a worker thread');
