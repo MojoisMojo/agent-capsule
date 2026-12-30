@@ -2,15 +2,15 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, realpathSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from './sqlite.ts';
-import { withStoreActivity } from './store-activity.ts';
-import type { Store } from './store.ts';
-import type { FileNode } from './types.ts';
+import { DatabaseSync } from '../sqlite.ts';
+import { withStoreActivity } from '../store-activity.ts';
+import type { Store } from '../store.ts';
+import type { FileNode } from '../types.ts';
 
 const filename = '.source-stat-cache-v1.sqlite';
 const racyWindowNs = 1_000_000_000n;
 // The regression suite binds this fingerprint to the shipped sanitizer, CDC and policy sources.
-export const fileCaptureRevision = '01093769bbf26d58b0da0618c0eb8c74520776904ac9eacd8857a010340fe609';
+export const fileCaptureRevision = '4a7c029cc8fce8b0ef5b9917bc16205c13fea5a36c549f31ab421c164d390df2';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const columns = ['dev','ino','size','mtimeNs','ctimeNs','mode'] as const;
 export const sameFileStat = (left: BigIntStats, right: BigIntStats): boolean =>

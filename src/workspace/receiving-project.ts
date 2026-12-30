@@ -1,10 +1,10 @@
 import {accessSync,constants,lstatSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,dirname,join,resolve} from 'node:path';
-import {capsuleHome} from './capsule-paths.ts';
-import {harnessHomes,registeredHarnesses} from './harnesses/catalog.ts';
-import {worktreeRoots} from './worktree-roots.ts';
-import {inside} from './paths.ts';
+import {capsuleHome} from '../capsule-paths.ts';
+import {harnessHomes,registeredHarnesses} from '../harnesses/catalog.ts';
+import {worktreeRoots} from '../worktree-roots.ts';
+import {inside} from '../paths.ts';
 
 export function physicalPath(path:string):string {
   try{return realpathSync(path);}catch{

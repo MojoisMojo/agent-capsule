@@ -44,7 +44,7 @@ export interface Collection {
   version:1;
   cwd:string;
   workspace:string;
-  workspaceMode:import('./workspace-mode.ts').WorkspaceMode;
+  workspaceMode:import('./workspace/mode.ts').WorkspaceMode;
   members:CollectionMember[];
 }
 
@@ -58,7 +58,7 @@ export interface Image {
   content?: import('./save-options.ts').SaveContent;
   globalSkills?: string[];
   derivedFrom?: string;
-  workspaceMode?: import("./workspace-mode.ts").WorkspaceMode;
+  workspaceMode?: import("./workspace/mode.ts").WorkspaceMode;
   workflow?: {source:string;sourceTurns:number;selectedTurns:number[];foldedToolResults:number};
   externalServices?: import('./external-services.ts').ExternalService[];
   platform?: HostPlatform;

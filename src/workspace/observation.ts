@@ -7,7 +7,7 @@ import { endianness } from 'node:os';
 import { join } from 'node:path';
 import { ephemeralDirectories, type workspaceGit } from '../tree.ts';
 import {WorkspaceFileStamps} from './delta.ts';
-import { sameFileStat } from '../stat-cache.ts';
+import { sameFileStat } from './stat-cache.ts';
 
 export interface WorkspaceObservation {
   digest: string;

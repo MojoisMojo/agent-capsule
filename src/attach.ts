@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,readdirSync,readlinkSync,realpathSync,renameSync,rmdirSync,symlinkSync,unlinkSync} from 'node:fs';
 import {basename,dirname,join,relative,resolve,sep} from 'node:path';
 import {assertContainedLink,inside} from './paths.ts';
-import {instructions,skillRoots} from './workspace-mode.ts';
+import {instructions,skillRoots} from './workspace/mode.ts';
 
 export type ConflictAction='fail'|'backup'|'skip-workspace';
 export const defaultAttachDestination=(path:string) => join(dirname(resolve(path)),'.capsule-'+basename(resolve(path))+'-'+randomUUID());

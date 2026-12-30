@@ -5,7 +5,7 @@ import {capsuleHome} from '../../capsule-paths.ts';
 import type {LoadOptions} from '../../image.ts';
 import {json,read,writeAtomic} from '../../integration-files.ts';
 import {inside} from '../../paths.ts';
-import {assertReceivingProject,captureReceivingProject,physicalPath,receivingProject,type ReceivingProjectProof} from '../../receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,physicalPath,receivingProject,type ReceivingProjectProof} from '../../workspace/receiving-project.ts';
 import {assertStamp,stamp,type SourceStamp} from '../../session-io.ts';
 import {DatabaseSync} from '../../sqlite.ts';
 import type {Store} from '../../store.ts';

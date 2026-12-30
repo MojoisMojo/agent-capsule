@@ -8,7 +8,7 @@ import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {writeJsonRows} from '../src/session-io.ts';
 import {nativeSessionFiles} from '../src/session-discovery.ts';
-import {assertReceivingProject,captureReceivingProject,planReceivingProject} from '../src/receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,planReceivingProject} from '../src/workspace/receiving-project.ts';
 
 const cleanup:(()=>void)[]=[];
 afterEach(()=>{while(cleanup.length)cleanup.pop()!();});

@@ -2,13 +2,13 @@ import {execFileSync} from 'node:child_process';
 import {existsSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
 import {devNull,tmpdir} from 'node:os';
-import {contentDefinedChunks} from './cdc.ts';
-import {verifiedObjectBuffers} from './session-io.ts';
-import {projectMetadata,workspaceFilter,workspacePath} from './workspace-mode.ts';
-import {loadPolicy} from './policy.ts';
-import {exclusionReason,restoreTree,snapshotTree,workspaceGit} from './tree.ts';
-import type {Store} from './store.ts';
-import {gitOrigin,type FileNode,type Image,type TreeNode} from './types.ts';
+import {contentDefinedChunks} from '../cdc.ts';
+import {verifiedObjectBuffers} from '../session-io.ts';
+import {projectMetadata,workspaceFilter,workspacePath} from './mode.ts';
+import {loadPolicy} from '../policy.ts';
+import {exclusionReason,restoreTree,snapshotTree,workspaceGit} from '../tree.ts';
+import type {Store} from '../store.ts';
+import {gitOrigin,type FileNode,type Image,type TreeNode} from '../types.ts';
 
 type GitState=NonNullable<Image['gitState']>;
 

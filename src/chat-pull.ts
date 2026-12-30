@@ -7,7 +7,7 @@ import {unbundle} from './bundle.ts';
 import {restoreDestination} from './capsule-paths.ts';
 import {desktopRestore,type RegisterDsh} from './desktop-restore.ts';
 import type {DshProfile} from './dsh-inbox.ts';
-import {assertReceivingProject,captureReceivingProject} from './receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject} from './workspace/receiving-project.ts';
 import {save} from './image.ts';
 import {pullHub} from './static-hub.ts';
 import {assertSessionUnchanged,discoverSessions,pickDiscovered,recentSessions,type DiscoveredSession} from './session-discovery.ts';

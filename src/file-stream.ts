@@ -3,7 +3,7 @@ import { constants, openSync, closeSync, readSync, writeSync, fstatSync, lstatSy
 import { dirname, join } from 'node:path';
 import { TextDecoder } from 'node:util';
 import type { Store } from './store.ts';
-import { sameFileStat, type StatCacheStats } from './stat-cache.ts';
+import { sameFileStat, type StatCacheStats } from './workspace/stat-cache.ts';
 import type { FileNode, Json } from './types.ts';
 import { maskPersonalPaths, scrubJson, scrubText } from './paths.ts';
 import { contentDefinedChunks } from './cdc.ts';

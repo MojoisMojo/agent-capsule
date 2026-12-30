@@ -16,7 +16,7 @@ import {resumeTarget} from './migration/restore/receipt.ts';
 import {roamTarget} from './harnesses/pi-roam/target.ts';
 import {acknowledgement,enqueue,inbox} from '../integrations/pi-roam/inbox.ts';
 import {rowsFromFile} from './session-io.ts';
-import {assertGitDestination} from './git-state.ts';
+import {assertGitDestination} from './workspace/git-state.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
 import type {Store} from './store.ts';
@@ -25,7 +25,7 @@ import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {windowsCodex,codexResumeArgs} from './host-locations.ts';
 import {indexCodexSession} from './harnesses/codex/indexing.ts';
 import {registerRestoredHistory} from './restore-history.ts';
-import {assertReceivingProject,captureReceivingProject,receivingProject} from './receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,receivingProject} from './workspace/receiving-project.ts';
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
 // A failed or interrupted copy never appears in the receiver's session listing.

@@ -1,9 +1,9 @@
 import {resolve} from 'node:path';
-import {captureGitState} from '../git-state.ts';
+import {captureGitState} from './git-state.ts';
 import {progress} from '../progress.ts';
 import {defaultWorkspaceMode, type SaveContent} from '../save-options.ts';
 import {captureSkills, readSkills} from '../migration/capture/skills.ts';
-import type {SourceStatCache} from '../stat-cache.ts';
+import type {SourceStatCache} from './stat-cache.ts';
 import type {Store} from '../store.ts';
 import {usedWorkspacePaths} from '../migration/tools/paths.ts';
 import {snapshotGit, snapshotTree, workspaceGit, type TreeOptions, type TreeReport} from '../tree.ts';
@@ -12,7 +12,7 @@ import {WorkspaceCheckpoint, capturedTotals, totalDifference} from './checkpoint
 import {
   deltaInventory, instructions, isProjectMetadata, metadataChildren, projectMetadata,
   projectSelection, skillResources, skillsOnly, workspaceFilter, type WorkspaceMode,
-} from '../workspace-mode.ts';
+} from './mode.ts';
 
 export interface WorkspaceCaptureOptions extends TreeOptions {
   workspaceMode?: WorkspaceMode;

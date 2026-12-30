@@ -7,7 +7,7 @@ import {assertDistributionRef} from './distribution.ts';
 import {automaticTextShare,projectChat,withEvidence} from './save-chat.ts';
 import {portableWorkspace,resourceRoot} from './portable-paths.ts';
 import {successfulReads} from './migration/capture/skills.ts';
-import {selectGitDelta} from './git-state.ts';
+import {selectGitDelta} from './workspace/git-state.ts';
 import {treePaths} from './inspect.ts';
 import {maskPersonalPaths,relocateText,scrubText} from './paths.ts';
 import type {SaveContent} from './save-options.ts';
@@ -18,7 +18,7 @@ import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
 import {usedWorkspacePaths} from './migration/tools/paths.ts';
 import {collectionSummary,type Image,type Json,type RecordValue,type TreeNode} from './types.ts';
-import {filterTree,skillResources,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
+import {filterTree,skillResources,workspaceFilter,type WorkspaceMode} from './workspace/mode.ts';
 
 function environment(store:Store,image:Image){
   return store.json<RecordValue>(image.view.header).agentGoEnvironment as RecordValue|undefined;

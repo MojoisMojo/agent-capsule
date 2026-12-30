@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { fileCaptureRevision } from '../src/stat-cache.ts';
+import { fileCaptureRevision } from '../src/workspace/stat-cache.ts';
 import { join } from 'node:path';
 import { collectStore } from '../src/gc.ts';
 import { load, saveCapture } from '../src/image.ts';

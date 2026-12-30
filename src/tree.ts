@@ -9,7 +9,7 @@ import type {Store} from './store.ts';
 import { assertContainedLink, containedLink, portableLinkTarget, inside, relocateText, scrubJson, scrubText } from './paths.ts';
 import type { FileNode, TreeNode } from './types.ts';
 import { snapshotFile, restoreFile } from './file-stream.ts';
-import { sameFileStat, type SourceStatCache } from './stat-cache.ts';
+import { sameFileStat, type SourceStatCache } from './workspace/stat-cache.ts';
 import { loadPolicy, createPolicyManifest, pathAllocation, type PolicyDecision, type PolicyManifest, type PolicyKind, type PathAllocation } from './policy.ts';
 
 export const ephemeralDirectories = new Set([

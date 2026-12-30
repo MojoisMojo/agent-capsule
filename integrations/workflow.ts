@@ -1,6 +1,6 @@
 import {defaultAttachDestination,type ConflictAction} from '../src/attach.ts';
 import {contentFlags,saveSettings} from '../src/save-options.ts';
-import {workspaceFilter} from '../src/workspace-mode.ts';
+import {workspaceFilter} from '../src/workspace/mode.ts';
 
 export const workflowHelp=[
   '/cap save [1|id|1,3|1-5|-n N|-rn N|--from <image>] [--share] [-t <name>] [-o <file.capsule>]',

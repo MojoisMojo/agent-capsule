@@ -6,7 +6,7 @@ import {inside} from '../../paths.ts';
 import type {Store} from '../../store.ts';
 import {snapshotTree} from '../../tree.ts';
 import type {Image,RecordValue,TreeNode} from '../../types.ts';
-import {skillResources} from '../../workspace-mode.ts';
+import {skillResources} from '../../workspace/mode.ts';
 
 const userRoots=['.codex/skills','.claude/skills','.agents/skills','.pi/agent/skills','.pi/skills','.dsh/skills','.gemini/skills'];
 

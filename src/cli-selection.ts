@@ -18,7 +18,7 @@ import type {SaveOptions} from './image.ts';
 import {planWorkspace} from './plan.ts';
 import {byteSize} from './cli/progress.ts';
 import {defaultWorkspaceMode,chatModes,fileModes,pathModes,skillModes} from './save-options.ts';
-import {deltaInventory,isProjectMetadata,workspaceFilter} from './workspace-mode.ts';
+import {deltaInventory,isProjectMetadata,workspaceFilter} from './workspace/mode.ts';
 import {assertDistributionRef} from './distribution.ts';
 import {rowNumbers} from './row-numbers.ts';
 export {rowNumbers};

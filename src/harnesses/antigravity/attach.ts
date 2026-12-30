@@ -10,7 +10,7 @@ import {writeAll} from '../../session-io.ts';
 import {DatabaseSync} from '../../sqlite.ts';
 import {withStoreActivity} from '../../store-activity.ts';
 import {restoreTree} from '../../tree.ts';
-import {skillRoots} from '../../workspace-mode.ts';
+import {skillRoots} from '../../workspace/mode.ts';
 import {harnessHomes,registeredHarnesses} from '../catalog.ts';
 import type {Store} from '../../store.ts';
 import type {FileNode,Image,TreeNode} from '../../types.ts';
