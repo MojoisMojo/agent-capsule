@@ -23,7 +23,7 @@ function fixture(url=target,pages:(Page|number|string|Error|Response)[]=[],globa
   const location=new URL(url);
   const calls:any[]=[];
   const read=runInNewContext('('+doubaoChat.toString()+')',{
-    location,crypto,TextEncoder,TextDecoder,AbortSignal,document:{readyState:'complete'},
+    location,crypto,TextEncoder,TextDecoder,AbortSignal,performance:{timeOrigin:100},document:{readyState:'complete'},
     setTimeout:(fn:()=>void)=>fn(),
     ...globals,
     fetch:async (endpoint:string,options:RequestInit)=>{
@@ -265,8 +265,13 @@ test('Doubao tries compatible first pages only, pins the chosen type, and checks
 });
 
 test('Doubao never switches conversation type on login, access, rate limits or unrelated errors',async()=>{
-  for(const [response,error] of [
-    [401,'access'],[403,'access'],[429,'rateLimited'],
+  for(const [response,error,issue] of [
+    [401,'access','login'],[403,'access','denied'],[429,'rateLimited'],
+    [JSON.stringify({code:401,message:'登录状态验证失败'}),'access','login'],
+    [JSON.stringify({status_code:'401',status_desc:'登录太频繁'}),'access','login'],
+    [JSON.stringify({code:403,message:'登录太频繁'}),'access','denied'],
+    [JSON.stringify({err_no:429,err_msg:'登录状态验证失败'}),'rateLimited'],
+    [JSON.stringify({code:403,message:'登录验证'}),'access','denied'],
     [JSON.stringify({status_code:5000,status_desc:'登录失效，系统内部异常'}),'access'],
     [JSON.stringify({code:403,message:'conversation type'}),'access'],
     [JSON.stringify({code:5000,message:'请求频繁'}),'rateLimited'],
@@ -275,9 +280,17 @@ test('Doubao never switches conversation type on login, access, rate limits or u
     const {read,calls}=fixture(target,[response,{messages:[message(1)]}]);
     const data=await read(target);
     expect(data.error).toBe(error);
+    if(issue)expect(data.issue).toBe(issue);
     expect(calls).toHaveLength(1);
     expect(JSON.stringify(data)).not.toContain('secret');
   }
+});
+
+test('Doubao reads a successful chain even when the notice mentions login or limits',async()=>{
+  const downlink_body={pull_singe_chain_downlink_body:{messages:[message(1)],has_more:false}};
+  const {read,calls}=fixture(target,[JSON.stringify({code:0,message:'登录太频繁',downlink_body})]);
+  expect((await read(target)).messages).toHaveLength(1);
+  expect(calls).toHaveLength(1);
 });
 
 test('unsafe numeric IDs must match the exact source token or fail closed',async()=>{

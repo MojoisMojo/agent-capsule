@@ -26,7 +26,13 @@ export async function claimReceiver(job) {
     return result.json();
   }
   const {sites,diagnose,selected,range,collectedAt,empty} = await post("/claim",undefined,AbortSignal.timeout(8000));
-  const timer = setInterval(() => post("/alive",undefined,AbortSignal.timeout(5000)).catch(() => {}), 60000);
+  let waiting = false;
+  const heartbeat = () => post(waiting ? "/alive/login" : "/alive",undefined,AbortSignal.timeout(5000)).catch(() => {});
+  const timer = setInterval(heartbeat,60000);
+  function waitingForLogin(value) {
+    waiting = value;
+    if (waiting) heartbeat();
+  }
   function close() {
     clearInterval(timer);
     window.removeEventListener("pagehide", close);
@@ -35,6 +41,6 @@ export async function claimReceiver(job) {
   }
   window.addEventListener("pagehide", close);
   if (diagnose) return {sites:diagnose, diagnose:true, close};
-  return {sites:selected || sites, range, collectedAt, empty, send:(data,signal) => post("/import", data,signal), zip:(site,file) => post("/zip/"+site,file),
+  return {sites:selected || sites, range, collectedAt, empty, waitingForLogin, send:(data,signal) => post("/import", data,signal), zip:(site,file) => post("/zip/"+site,file),
     pack:() => post("/export"), close};
 }

@@ -62,7 +62,7 @@ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',s=>{
     else for(const f of listeners)f(m);
   }
 });
-const deadline=setTimeout(()=>chrome.kill(),500000);
+const deadline=setTimeout(()=>chrome.kill(),600000);
 const finish=once(chrome,'exit').then(()=>{
   clearTimeout(deadline);
   rmSync(root,{recursive:true,force:true});
@@ -341,6 +341,169 @@ try{
     for(const page of [batch,ext])await send('Target.closeTarget',{targetId:page.targetId});
     await chat.call('Page.navigate',{url:'about:blank'});
     console.log('Doubao single preview, batch selection, download and re-import passed');
+  }
+  // Keep one receiver across signed-out and ready sites. The fixtures only
+  // change the work tabs, with no extension reload or second collection.
+  {
+    const home=join(root,'login-history');
+    const cli=(...args)=>inHistory(home,...args);
+    const launch=cli('recall','--harness','chatgpt,gemini').browser;
+    const path=join(launch.directory,'manifest.json');
+    const manifest=JSON.parse(readFileSync(path,'utf8'));
+    manifest.host_permissions=manifest.optional_host_permissions;
+    delete manifest.optional_host_permissions;
+    writeFileSync(path,JSON.stringify(manifest));
+    await send('Extensions.loadUnpacked',{path:launch.directory});
+    const gpt='https://chatgpt.com/', gem='https://gemini.google.com/app', dou=doubao+'/chat/';
+    const signedOut='<button data-testid="login-button">Log in</button>';
+    const sidebar='<nav><a href="/c/resume">Example</a></nav>';
+    const worker=async url=>{
+      const tabs=(await send('Target.getTargets')).targetInfos.filter(t=>t.type==='page' && t.url===url);
+      assert.equal(tabs.length,1);
+      return attachPage(tabs[0].targetId);
+    };
+    const waiting='document.getElementById("state")?.textContent.includes("Waiting for sign-in")';
+    const finished='!!document.getElementById("sidebarLog")';
+    const signIn=async(url,html)=> (await worker(url)).evaluate('document.body.innerHTML='+JSON.stringify(html));
+    const close=async page=>{
+      await page.evaluate('document.getElementById("finish")?.click()');
+      await send('Target.closeTarget',{targetId:page.targetId});
+    };
+    let reads=0,opens=0;
+    mock[gpt]=()=>{opens++;return signedOut};
+    mock[gpt+'c/resume']='<main><div data-message-author-role="user"><div class="markdown">after-signin</div></div></main>';
+    mock[gem]='<nav><a href="/app/download">Get app</a><a href="/app/abc">Example</a></nav>'+
+      '<button hidden>Sign in</button><user-query><button>Sign in</button></user-query>';
+    mock[gem+'/abc']=()=>{reads++;return '<model-response><message-content>before-signin</message-content></model-response>'};
+    const page=await createPage(launch.url);
+    await waitFor(page,waiting,160);
+    await waitFor(page,'document.getElementById("receipt").textContent.includes("1 new")');
+    assert.match(await page.evaluate('document.getElementById("state").textContent'),/ChatGPT/);
+    assert.equal(await page.evaluate('document.getElementById("stop").hidden || !!document.getElementById("finish")'),false);
+    assert.equal(cli('history','before-signin').items.length,1);
+    // The login button can disappear while the verification form is open.
+    await signIn(gpt,'<div role="dialog"><input autocomplete="one-time-code"></div>'+sidebar);
+    await pause(3300);
+    assert.ok(await page.evaluate(waiting));
+    await signIn(gpt,sidebar);
+    await waitFor(page,finished,180);
+    assert.equal(cli('history','after-signin').items.length,1);
+    assert.deepEqual([opens,reads],[1,1]);
+    assert.equal(await page.evaluate('document.getElementById("read").textContent'),'2');
+    assert.equal(await page.evaluate('document.getElementById("warnings").textContent'),'');
+    await close(page);
+    console.log('Signed-out first site, live History receipt and automatic sign-in resume passed');
+
+    // A signed-out Gemini page can advertise the download as an /app/ link.
+    // Resume whichever site signs in first, and retain its selected account.
+    // The real Gemini rail can stay mounted across login and verification.
+    // A localized account label and an empty home page give no other ready signal.
+    mock[gem]=`<nav><a href="/app/download">Get app</a></nav>
+      <a data-test-id="sign-in-button">Sign in</a>
+      <button aria-label="Open sidebar" onclick="window.wrong=true;document.querySelector('nav').replaceChildren()">Other</button>
+      <form><button type="button" data-test-id="side-nav-menu-button" aria-expanded="false" onclick="window.wrong=true">Other</button></form>
+      <main><chat-app-side-nav-menu-button><side-nav-sparkle-button>
+        <button data-test-id="side-nav-sparkle-button" aria-expanded="false">Menu</button>
+      </side-nav-sparkle-button></chat-app-side-nav-menu-button></main>
+      <script>
+        window.opens=0;
+        document.querySelector('side-nav-sparkle-button button').onclick=function(){
+          window.opens++;
+          setTimeout(()=>{
+            this.ariaExpanded='true';
+            document.querySelector('nav').innerHTML='<a href="/u/2/app/abc">Selected</a><a href="/u/1/app/xyz">Other</a>';
+          },2500);
+        };
+      </script>`;
+    mock[dou]='<main aria-hidden="true"><button data-testid="to_login_button">登录</button></main><div role="dialog">Promotion</div>';
+    const all=await createPage(cli('recall','--harness','chatgpt,gemini,doubao-web').browser.url);
+    await waitFor(all,waiting);
+    assert.ok(await all.evaluate('document.getElementById("chatgptPause").hidden'));
+    assert.match(await all.evaluate('document.getElementById("state").textContent'),/ChatGPT.*Gemini.*Doubao/);
+    assert.equal(await all.evaluate('document.getElementById("found").textContent'),'0');
+    const account='https://gemini.google.com/u/2/app';
+    let resumedReads=0;
+    mock[account+'/abc']=()=>{resumedReads++;return '<model-response><message-content>second-first</message-content></model-response>'};
+    const gemTab=await worker(gem);
+    const clicks=()=>gemTab.evaluate('[window.opens,!!window.wrong]');
+    assert.deepEqual(await clicks(),[0,false]);
+    await gemTab.evaluate(`history.replaceState(null,"","/u/2/app");
+      document.querySelector('[data-test-id="sign-in-button"]').outerHTML=
+        '<a aria-label="Compte Google"></a><div role="dialog"><input autocomplete="one-time-code"></div>'`);
+    await pause(2300);
+    assert.ok(await all.evaluate(waiting));
+    assert.deepEqual(await clicks(),[0,false]);
+    await gemTab.evaluate('document.querySelector("[role=dialog]").remove();history.replaceState(null,"","/app?authuser=2")');
+    await pause(2000);
+    assert.deepEqual(await clicks(),[0,false]);
+    await gemTab.evaluate('history.replaceState(null,"","/u/2/app")');
+    await waitFor(gemTab,'window.opens===1',55);
+    await waitFor(gemTab,'!!document.querySelector("nav a[href*=abc]")');
+    assert.deepEqual(await clicks(),[1,false]);
+    await waitFor(all,'document.getElementById("receipt").textContent.includes("1 new")',180);
+    await waitFor(all,waiting);
+    assert.doesNotMatch(await all.evaluate('document.getElementById("state").textContent'),/Gemini/);
+    await all.evaluate('document.getElementById("stop").click()');
+    await waitFor(all,finished);
+    assert.match(await all.evaluate('document.getElementById("state").textContent'),/Stopped/);
+    const warning=await all.evaluate('document.getElementById("warnings").textContent');
+    assert.match(warning,/ChatGPT.*incomplete.*Doubao.*incomplete/);
+    assert.doesNotMatch(warning,/Gemini/);
+    assert.equal(resumedReads,1);
+    assert.equal(cli('history','second-first').items.length,1);
+    const log=await all.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json())');
+    assert.deepEqual(log.sites.map(s=>s.reason),['login','settled','login']);
+    assert.equal(log.sites[1].found,1);
+    assert.doesNotMatch(JSON.stringify(log),/second-first|https?:|\/u\/|sign-in-button/);
+    await close(all);
+
+    // A session can expire between two conversations. Flush the prefix,
+    // then continue at the interrupted item without replaying the prefix.
+    let prefix=0;
+    mock[gpt]='<nav><a href="/c/before">First</a><a href="/c/again">Next</a></nav>';
+    const message=text=>'<main><div data-message-author-role="user"><div class="markdown">'+text+'</div></div></main>';
+    mock[gpt+'c/before']=()=>{prefix++;return message('prefix-kept')};
+    mock[gpt+'c/again']=signedOut;
+    const single=await createPage(cli('recall','--harness','chatgpt').browser.url);
+    await waitFor(single,waiting,200);
+    await waitFor(single,'document.getElementById("receipt").textContent.includes("1 new")');
+    await signIn(gpt+'c/again',message('resumed-tail'));
+    await waitFor(single,finished,200);
+    assert.equal(prefix,1);
+    assert.equal(await single.evaluate('document.getElementById("read").textContent'),'2');
+    assert.equal(await single.evaluate('document.getElementById("missed").textContent'),'0');
+    assert.equal(cli('history','resumed-tail').items.length,1);
+    await close(single);
+    mock[gpt]=signedOut;
+    const cancelled=await createPage(cli('recall','--harness','chatgpt').browser.url);
+    await waitFor(cancelled,waiting);
+    await send('Target.closeTarget',{targetId:(await worker(gpt)).targetId});
+    await waitFor(cancelled,finished);
+    assert.equal(await cancelled.evaluate('document.getElementById("state").textContent'),'Stopped');
+    assert.match(await cancelled.evaluate('document.getElementById("warnings").textContent'),/ChatGPT.*incomplete/);
+    await close(cancelled);
+
+    // A 401 can leave a fully mounted conversation on screen. Don't
+    // retry it until the page actually transitions through sign-in.
+    let attempts=0;
+    const list='<div data-testid="flow_chat_sidebar"><a href="/chat/513">Example</a></div>';
+    mock[dou]=mock[dou+'513']=list;
+    mock[endpoint]=()=>++attempts===1 ? JSON.stringify({code:401,message:'登录状态验证失败'}) :
+      JSON.stringify({code:0,message:'登录成功',downlink_body:{pull_singe_chain_downlink_body:{has_more:false,
+        messages:[{message_id:'1',index_in_conv:1,sender_type:1,content:'signed-back-in'}]}}});
+    const expired=await createPage(cli('recall','--harness','doubao-web').browser.url);
+    await waitFor(expired,waiting,160);
+    await pause(2000);
+    assert.equal(attempts,1);
+    assert.ok(await expired.evaluate(waiting));
+    await signIn(dou+'513','<button data-testid="to_login_button">登录</button>');
+    await pause(2200);
+    await signIn(dou+'513',list);
+    await waitFor(expired,finished,200);
+    assert.equal(attempts,2);
+    assert.equal(cli('history','signed-back-in').items.length,1);
+    await close(expired);
+    console.log('All sites signed out, out-of-order sign-in, partial stop and single-site resume passed');
   }
   // Count conversation navigations, not just saved batches. Missing
   // revision evidence must read the page even with an unchanged title.
@@ -1136,12 +1299,12 @@ try{
   await idleLimit(35000,11000);
   mock['https://chatgpt.com/']='<p>Sign in</p><script>setTimeout(()=>{document.body.innerHTML=\'<nav><a href="/c/third">Ready</a></nav>\'},13000)</script>';
   await auto.evaluate('document.getElementById("confirm").click()');
-  await waitFor(auto,'document.getElementById("state").textContent.includes("Sign in")',160);
+  await waitFor(auto,'document.getElementById("state").textContent.includes("Waiting for the sidebar")',160);
   await waitFor(auto,'!document.getElementById("sources").disabled',350);
   await auto.evaluate('window.setTimeout=window.realTimeout');
   assert.equal(await auto.evaluate('document.getElementById("read").textContent'),'1');
   assert.match(await auto.evaluate('document.getElementById("receipt").textContent'),/1 duplicates/);
-  console.log('Simulated sign-in and automatic resume passed');
+  console.log('Plain text sign-in mention stays on the slow sidebar path');
   const confirm = async () => {
     await auto.evaluate('document.getElementById("confirm").click()');
     await waitFor(auto,'!document.getElementById("sources").disabled',350);

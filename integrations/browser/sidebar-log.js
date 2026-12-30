@@ -54,7 +54,7 @@ export function sidebarLog(version, mode) {
   function finish(reason,found) {
     entry.endMs=elapsed();
     if (found!==undefined) entry.found=count(found);
-    entry.reason=["settled","sidebar","stalled","limit","verification","rateLimited","stopped","timeout"].includes(reason)
+    entry.reason=["settled","sidebar","stalled","limit","verification","login","rateLimited","stopped","timeout"].includes(reason)
       ? reason : "unavailable";
   }
   function delivery(site,status,unconfirmed = 0) {

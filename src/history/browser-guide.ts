@@ -127,7 +127,7 @@ a:hover{text-decoration:underline}a span{margin-left:4px;font-size:15px}
 <article>
 <div class="subhead"><h2>${t('Browser extension','浏览器扩展采集')}</h2>${diagnose?'':`<span class="time">${time}</span>`}</div>
 <p class="intro">${diagnose?t('Checks sidebars only. No chats are opened or saved.','仅检查侧栏，不打开会话或保存聊天。'):
-  t('Use the browser you’re signed in to. Chats are saved to History on this computer.','请使用已登录的浏览器。选中网站的聊天会保存到本机 History。')}</p>
+  t('Signed-in sites go first. Sign in when prompted to continue saving chats to local History.','先收集已登录网站的聊天，保存到本机 History。其他网站按提示登录后会自动续收。')}</p>
 ${choices}
 <div class="run"><span id="state" role="status">${t('Checking for the extension…','正在检测扩展…')}</span>
 ${picker?`<button id="start" hidden>${t('Start collection','开始收集')}</button>`:''}</div>

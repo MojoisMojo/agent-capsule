@@ -113,6 +113,13 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   if(req.url==='/done'){reply(200,{});stop();return;}
   if(req.url==='/alive'){idle.refresh();return reply(200,{});}
   if(diagnose)return reply(403);
+  // Only a claimed collection can extend the six-hour run while waiting
+  // for sign-in. If its page disappears, the five-minute idle timer wins.
+  if(req.url==='/alive/login'){
+    idle.refresh();
+    maximum.refresh();
+    return reply(200,{});
+  }
   // The extension can request one local archive. Both the path and site
   // selection come from Cap. The browser never receives archive bytes.
   if(req.url==='/export'){

@@ -129,7 +129,7 @@ const page=(cells:ReturnType<typeof cell>[],next?:string)=>({
 
 // The helper is installed in an isolated world. Only synthetic sidebar
 // metadata is available. No real page, network, or extension storage.
-function recent(pages:(number|ReturnType<typeof page>)[],known=[1,2]){
+function recent(pages:(number|string|ReturnType<typeof page>)[],known=[1,2]){
   const location=new URL(home+'/');
   const items=new Map(known.map(n=>[chatId(n),{url:home+'/'+chatId(n),current:false}]));
   const before=JSON.stringify([...items]);
@@ -137,7 +137,7 @@ function recent(pages:(number|ReturnType<typeof page>)[],known=[1,2]){
   const events:{type:string;job:string;pages:number}[]=[];
   const state={cancel:false,navigate:false};
   const read=runInNewContext('('+installDoubaoSidebar.toString()+')(); globalThis.capsuleDoubaoRecent',{
-    location,URL,Map,AbortSignal,crypto,TextDecoder,TextEncoder,document:{hidden:true},
+    location,URL,Map,AbortSignal,crypto,TextDecoder,TextEncoder,performance:{timeOrigin:100},document:{hidden:true},
     setTimeout:(fn:()=>void)=>fn(),
     chrome:{runtime:{sendMessage:async(event:typeof events[number])=>{events.push(event);return !state.cancel;}}},
     fetch:async(endpoint:string,options:RequestInit)=>{
@@ -145,6 +145,7 @@ function recent(pages:(number|ReturnType<typeof page>)[],known=[1,2]){
       if(state.navigate)location.pathname='/chat/999';
       const payload=pages.shift();
       if(typeof payload==='number')return new Response('',{status:payload});
+      if(typeof payload==='string')return new Response(payload);
       return Response.json({status_code:0,downlink_body:{pull_recent_conv_chain_downlink_body:payload}});
     },
   });
@@ -257,12 +258,32 @@ test('a visible device chat is retained but cannot authorize device imports or c
   assert.equal((await overlap.scan()).reason,'stalled');
 });
 
+test('Doubao recent pages prioritize explicit JSON status over conflicting notices',async()=>{
+  const downlink_body={pull_recent_conv_chain_downlink_body:page([cell(1),cell(2),cell(3)])};
+  for(const [status,error,reason] of [
+    [{code:401,message:'登录状态验证失败'},'access','login'],
+    [{status_code:'401',status_desc:'登录太频繁'},'access','login'],
+    [{code:403,message:'登录太频繁'},'access',undefined],
+    [{err_no:429,err_msg:'登录状态验证失败'},'rateLimited',undefined],
+    [{code:'0',message:'登录状态验证失败'},undefined,'settled'],
+    [{message:'请登录'},'access','login'],
+  ] as const){
+    const f=recent([JSON.stringify({...status,downlink_body})]);
+    const result=await f.scan();
+    assert.equal(result.error,error);
+    assert.equal(result.reason,reason);
+    assert.equal(result.items?.length,error?undefined:3);
+    assert.equal(f.calls.length,1);
+  }
+});
+
 test('Doubao recent pages stop on cancellation, navigation, denied access and rate limits',async()=>{
   const first=page([cell(1),cell(2),cell(3)],cursor);
-  for(const status of [429,403]){
+  for(const status of [429,403,401]){
     const f=recent([first,status,page([cell(4)])]);
     const result=await f.scan();
     assert.equal(result.error,status===429?'rateLimited':'access');
+    assert.equal(result.reason,status===401?'login':undefined);
     assert.equal(result.items,undefined);
     assert.equal(f.calls.length,2);
   }
