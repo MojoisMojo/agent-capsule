@@ -55,6 +55,9 @@ export class Transcript {
       const [visible]=desktopMessages([{role,content:body}]);
       if(typeof visible?.content==='string')text=visible.content;
     }
+    this.addVisible(key,role,text,time,sidechain);
+  }
+  addVisible(key:string,role:Message['role'],text:string,time:unknown,sidechain=false){
     if(!text.trim())return;
     try{text=scrubText(text).text;}
     catch{this.gaps.add('redaction');return;}

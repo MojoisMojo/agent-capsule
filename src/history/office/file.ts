@@ -1,7 +1,7 @@
 import {realpathSync} from 'node:fs';
 import {basename,dirname,extname,join} from 'node:path';
 import {digest,Transcript} from '../messages.ts';
-import type {OfficeSelector} from '../clients.ts';
+import type {TranscriptSelector} from '../clients.ts';
 import type {SourceResult} from '../read.ts';
 import {invalid,readText,result} from './common.ts';
 import {doubaoFormat,doubaoPages,doubaoPairs,dumate,trajectory} from './exports.ts';
@@ -45,7 +45,7 @@ function qwenText(text:string,markdown:boolean){
   return out;
 }
 
-export function* officeFile(client:OfficeSelector,path:string):Generator<SourceResult>{
+export function* officeFile(client:TranscriptSelector,path:string):Generator<SourceResult>{
   let harness=client;
   try{
     const file=join(realpathSync(dirname(path)),basename(path));

@@ -23,7 +23,7 @@ import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeSource} from './office/local.ts';
 import {officeArchive} from './office/archive.ts';
-import {type WebFileClient,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
+import {type WebFileClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -290,7 +290,7 @@ export async function transferHistory(args:string[],values:Record<string,unknown
   if(values['on-conflict']===undefined || keepBoth){
     if(action==='import' && args.length===2 && file && allowed('harness','on-conflict')){
       const client=values.harness;
-      if(isOfficeSelector(client)){
+      if(acceptsTranscriptFile(client)){
         return importSessions(capsuleHome(),keepBoth,async add=>{
           for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
         });
