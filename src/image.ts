@@ -10,7 +10,7 @@ import type {CallerCapture} from './caller-checkpoint.ts';
 import {missingWorkspaceNote} from './save-boundary.ts';
 import {workspaceMissing} from './worktree-roots.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
-import {captureWorkspace, type WorkspaceCaptureOptions} from './workspace-capture.ts';
+import {captureWorkspace, type WorkspaceCaptureOptions} from './workspace/capture.ts';
 import {claudeThreadTitle} from './claude-checkpoint.ts';
 import {isolatedCodexDestination} from './codex-rollout.ts';
 import {withStoreActivity} from './store-activity.ts';

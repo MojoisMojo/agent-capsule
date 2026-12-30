@@ -1,18 +1,18 @@
 import {resolve} from 'node:path';
-import {captureGitState} from './git-state.ts';
-import {progress} from './progress.ts';
-import {defaultWorkspaceMode, type SaveContent} from './save-options.ts';
-import {captureSkills, readSkills} from './save-skills.ts';
-import type {SourceStatCache} from './stat-cache.ts';
-import type {Store} from './store.ts';
-import {usedWorkspacePaths} from './tool-paths.ts';
-import {snapshotGit, snapshotTree, workspaceGit, type TreeOptions, type TreeReport} from './tree.ts';
-import type {RecordValue} from './types.ts';
-import {WorkspaceCheckpoint, capturedTotals, totalDifference} from './workspace-checkpoint.ts';
+import {captureGitState} from '../git-state.ts';
+import {progress} from '../progress.ts';
+import {defaultWorkspaceMode, type SaveContent} from '../save-options.ts';
+import {captureSkills, readSkills} from '../save-skills.ts';
+import type {SourceStatCache} from '../stat-cache.ts';
+import type {Store} from '../store.ts';
+import {usedWorkspacePaths} from '../tool-paths.ts';
+import {snapshotGit, snapshotTree, workspaceGit, type TreeOptions, type TreeReport} from '../tree.ts';
+import type {RecordValue} from '../types.ts';
+import {WorkspaceCheckpoint, capturedTotals, totalDifference} from './checkpoint.ts';
 import {
   deltaInventory, instructions, isProjectMetadata, metadataChildren, projectMetadata,
   projectSelection, skillResources, skillsOnly, workspaceFilter, type WorkspaceMode,
-} from './workspace-mode.ts';
+} from '../workspace-mode.ts';
 
 export interface WorkspaceCaptureOptions extends TreeOptions {
   workspaceMode?: WorkspaceMode;

@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, lstatSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs';
 import { endianness } from 'node:os';
 import { join } from 'node:path';
-import { ephemeralDirectories, type workspaceGit } from './tree.ts';
-import {WorkspaceFileStamps} from './workspace-delta.ts';
-import { sameFileStat } from './stat-cache.ts';
+import { ephemeralDirectories, type workspaceGit } from '../tree.ts';
+import {WorkspaceFileStamps} from './delta.ts';
+import { sameFileStat } from '../stat-cache.ts';
 
 export interface WorkspaceObservation {
   digest: string;
@@ -31,7 +31,7 @@ export function observeWorkspace(root: string, layout: ReturnType<typeof workspa
     return;
   if (!layout && existsSync(join(absolute,'.git'))) return;
   if (process.platform === 'darwin') {
-    const observer = fileURLToPath(new URL('../lib/workspace-stat-darwin',import.meta.url));
+    const observer = fileURLToPath(new URL(import.meta.url.endsWith('.ts')?'../../lib/workspace-stat-darwin':'./workspace-stat-darwin',import.meta.url));
     if (existsSync(observer)) {
       const args = sinceMs === undefined ? [absolute] : [absolute,String(sinceMs)];
       if(stopAtEphemeral){if(sinceMs===undefined)args.push('');args.push(...ephemeralDirectories);}

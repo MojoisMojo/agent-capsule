@@ -9,7 +9,7 @@ import {treePaths} from '../src/inspect.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
 import {planWorkspace} from '../src/plan.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
-import {captureWorkspace} from '../src/workspace-capture.ts';
+import {captureWorkspace} from '../src/workspace/capture.ts';
 import {withSourceStatCache} from '../src/stat-cache.ts';
 import type {RecordValue} from '../src/types.ts';
 

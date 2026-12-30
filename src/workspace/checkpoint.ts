@@ -2,25 +2,27 @@
 // every tree, policy and Git byte; this receipt contains only verification data.
 import {createHash} from 'node:crypto';
 import {existsSync,lstatSync,readdirSync,readFileSync,realpathSync,type BigIntStats} from 'node:fs';
-import {readReceipt,writeReceipt,writeObservation} from './observation-file.ts';
+import {readReceipt,writeReceipt,writeObservation} from '../observation-file.ts';
 import {join} from 'node:path';
-import {hasVerifiedGraph} from './distribution.ts';
-import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats,type SourceStatCache} from './stat-cache.ts';
-import {type Store} from './store.ts';
-import {hashFile} from './file-stream.ts';
-import {readFileStamps,patchWorkspace,type ChangedTree} from './workspace-delta.ts';
-import type {Image} from './types.ts';
-import {readGitSelection,type workspaceGit} from './tree.ts';
-import {observeWorkspace,type WorkspaceObservation} from './workspace-observation.ts';
+import {hasVerifiedGraph} from '../distribution.ts';
+import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats,type SourceStatCache} from '../stat-cache.ts';
+import {type Store} from '../store.ts';
+import {hashFile} from '../file-stream.ts';
+import {readFileStamps,patchWorkspace,type ChangedTree} from './delta.ts';
+import type {Image} from '../types.ts';
+import {readGitSelection,type workspaceGit} from '../tree.ts';
+import {observeWorkspace,type WorkspaceObservation} from './observation.ts';
 
 type Layout=ReturnType<typeof workspaceGit>;
 const hash=(data:string|Buffer)=>createHash('sha256').update(data).digest('hex');
 let revision: string | undefined;
 function captureRevision() {
-  // The package ships the sources beside its compiled entries. A stripped
-  // package can still capture; it simply cannot authenticate this hint.
-  return revision ??= hash(JSON.stringify([fileCaptureRevision,...['tree.ts','workspace-capture.ts','workspace-delta.ts','workspace-observation.ts','workspace-checkpoint.ts']
-    .map(name=>hash(readFileSync(new URL('../src/'+name,import.meta.url))))]));
+  if (revision) return revision;
+  // Source runs live under src/workspace, bundled entries under lib.
+  // A package without sources still captures without this reuse hint.
+  const src=new URL(import.meta.url.endsWith('.ts')?'../':'../src/',import.meta.url);
+  const inputs=['tree.ts','workspace/capture.ts','workspace/delta.ts','workspace/observation.ts','workspace/checkpoint.ts'];
+  return revision=hash(JSON.stringify([fileCaptureRevision,...inputs.map(name=>hash(readFileSync(new URL(name,src))))]));
 }
 type Totals={files:number;bytes:number};
 export function capturedTotals(stats:StatCacheStats):Totals {

@@ -9,7 +9,7 @@ import { load, saveCapture } from '../src/image.ts';
 import { planWorkspace } from '../src/plan.ts';
 import { createPolicyManifest, type PolicyManifest } from '../src/policy.ts';
 import { snapshotTree } from '../src/tree.ts';
-import { observeWorkspace } from '../src/workspace-observation.ts';
+import { observeWorkspace } from '../src/workspace/observation.ts';
 import { DatabaseSync } from '../src/sqlite.ts';
 import { Store } from '../src/store.ts';
 import type { Capture } from '../src/types.ts';

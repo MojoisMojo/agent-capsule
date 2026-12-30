@@ -77,7 +77,8 @@ jobs:
           test "$(basename "$archive")" = "agent-capsule-$version.tgz"
           archive_sha256=$(sha256sum "$archive" | cut -d ' ' -f1)
           native_sha256=$(tar -xOzf "$archive" package/lib/workspace-stat-darwin | sha256sum | cut -d ' ' -f1)
-          native_inputs=$(git ls-tree -r "$SOURCE_SHA" -- src/native src/workspace-observation.ts \
+          # The default-branch verifier can receive a release from either source layout.
+          native_inputs=$(git ls-tree -r "$SOURCE_SHA" -- src/native src/workspace/observation.ts src/workspace-observation.ts \
             scripts/build-workspace-stat.sh scripts/build.ts scripts/pack-public.mjs scripts/check-platform.cjs \
             scripts/refresh-skills.cjs bun.lock .github/workflows/release.yml)
           # workflow_run executes the verifier from the default branch, not the candidate's branch.

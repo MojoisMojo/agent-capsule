@@ -23,7 +23,7 @@ mutable ref ──► image ID ──► Image v1
 | Step | Start here | Decision to preserve |
 | --- | --- | --- |
 | Select | [CLI](../src/cli.ts), [chat command](../integrations/chat-command.ts), [filesystem worker](../src/native-operations.ts) | Parse flags at the entry point. Keep the selected discovery record for the final source check. |
-| Save | [saveSelection](../src/operations/save.ts), [image orchestration](../src/image.ts), [workspace capture](../src/workspace-capture.ts) | The source adapter parses the checkpoint. Session and workspace capture use the same selection. Publish the ref after capture and any [share review](../src/share-review.ts). |
+| Save | [saveSelection](../src/operations/save.ts), [image orchestration](../src/image.ts), [workspace capture](../src/workspace/capture.ts) | The source adapter parses the checkpoint. Session and workspace capture use the same selection. Publish the ref after capture and any [share review](../src/share-review.ts). |
 | Export or transfer | [exportSaved](../src/operations/export.ts), [handoff](../src/operations/handoff.ts) | Export the ID just saved, even if the name later moves. An export failure leaves the save intact. For a live handoff, check the receiving project before choosing what to capture. |
 | Prepare | [prepareLoad](../src/operations/load.ts), [load source](../src/load-source.ts) | Resolve the name or archive once. Keep the same root through collection selection and revalidation. |
 | Restore | [restoreSource](../src/restore-source.ts), [receivers](../src/harnesses/types.ts), [conversion](../src/convert-stream.ts) | Read Native and View independently. Use the target's replay or projection rules below. The image layer stages files and handles publication and rollback. |
