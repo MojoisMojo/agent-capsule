@@ -108,19 +108,21 @@ export function followGeminiLink(expected, clock) {
 export async function visitGemini(tabId, url, read, isActive, onProgress) {
   const target = {tabId}, key = crypto.randomUUID();
   if (isActive && /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.test(url)) {
-    let previous = -1, stalled = 0, rewind = true;
+    let mostLinks = 0, advances = 0, stalled = 0, rewind = true;
     const end = Date.now() + 60000;
     while (isActive() && Date.now() < end) {
       const step = await guarded(tabId,listChats,[null,null,true,url,null,rewind]).catch(()=>null);
       if (step?.error) return step;
       if (step === "found") break;
       if (step?.rewound) rewind = false;
-      if (step && (step.count !== previous || step.moved)) {
+      // A virtual sidebar can replace all visible links without changing
+      // their count. Report advances, not the size of the current window.
+      if (step && (step.moved || step.count > mostLinks)) {
+        mostLinks = Math.max(mostLinks, step.count);
         stalled = 0;
-        onProgress?.(step.count);
+        onProgress?.(++advances);
       }
       else if (++stalled >= (step?.count ? 24 : 40)) break;
-      previous = step?.count;
       await new Promise(resolve => setTimeout(resolve,step?.moved ? 120 : 350));
     }
     if (!isActive()) return;

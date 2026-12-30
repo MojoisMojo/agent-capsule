@@ -86,8 +86,8 @@ async function visit(run, url, read, fromSidebar = false) {
       if (run.stop || run.tab !== id) return;
       if (!followed) await chrome.tabs.update(id,{url});
       if (!run.stop && run.tab === id) return read(id,clock);
-    },() => !run.stop && run.tab === id, count => {
-      if (run.tab === id) run.progressTick?.(count,"links");
+    },() => !run.stop && run.tab === id, advances => {
+      if (run.tab === id) run.progressTick?.(advances,"seek");
     });
   }
   const followed = reuse && await guarded(id, followChatLink, [url]).catch(() => false);

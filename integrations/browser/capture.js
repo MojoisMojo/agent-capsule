@@ -783,22 +783,27 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
       .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
     let moved = false;
     for (const area of areas) {
-      const bottom = area.scrollHeight - area.clientHeight;
+      const bottom = area.scrollHeight - area.clientHeight, top = area.scrollTop;
       // Don't chase Gemini's animated loading footer. Scrolling into it
       // on every frame can start the same last page over and over.
-      if (!chat && busy && bottom - area.scrollTop <= 48) continue;
-      if (area.scrollTop < bottom - 1) {
+      if (!chat && busy && bottom - top <= 48) continue;
+      if (top < bottom - 1) {
         // Overlap successive windows even if the site recycles the link nodes.
-        area.scrollTo({top: Math.min(bottom, area.scrollTop + Math.max(1, area.clientHeight * 0.8)), behavior: "instant"});
-        moved = true;
+        area.scrollTo({top: Math.min(bottom, top + Math.max(1, area.clientHeight * 0.8)), behavior: "instant"});
+        // A blocked scroll must not keep a Gemini lookup alive.
+        if (!wanted || area.scrollTop > top) moved = true;
       }
     }
     if (wanted) {
       // After a virtualized Gemini list reaches its end the first links
       // may no longer be mounted. The caller allows one wrap per lookup.
       if (rewind && !busy && !moved && [...areas].some(el => el.scrollTop > 0)) {
-        for (const el of areas) el.scrollTo({top:0,behavior:"instant"});
-        return {moved:true,rewound:true,busy,count:items.size};
+        for (const el of areas) {
+          const top = el.scrollTop;
+          el.scrollTo({top:0,behavior:"instant"});
+          if (el.scrollTop < top) moved = true;
+        }
+        return {moved,rewound:true,busy,count:items.size};
       }
       return {moved, busy, count:items.size};
     }
