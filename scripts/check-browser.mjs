@@ -393,6 +393,7 @@ try{
     mock[dou]='<main aria-hidden="true"><button data-testid="to_login_button">登录</button></main><div role="dialog">Promotion</div>';
     const all=await createPage(cli('recall','--harness','chatgpt,gemini,doubao-web').browser.url);
     await waitFor(all,waiting);
+    assert.ok(await all.evaluate('document.getElementById("chatgptPause").hidden'));
     assert.match(await all.evaluate('document.getElementById("state").textContent'),/ChatGPT.*Gemini.*Doubao/);
     assert.equal(await all.evaluate('document.getElementById("found").textContent'),'0');
     const account='https://gemini.google.com/u/2/app';
@@ -437,7 +438,7 @@ try{
     await waitFor(cancelled,waiting);
     await send('Target.closeTarget',{targetId:(await worker(gpt)).targetId});
     await waitFor(cancelled,finished);
-    assert.match(await cancelled.evaluate('document.getElementById("state").textContent'),/Stopped/);
+    assert.equal(await cancelled.evaluate('document.getElementById("state").textContent'),'Stopped');
     assert.match(await cancelled.evaluate('document.getElementById("warnings").textContent'),/ChatGPT.*incomplete/);
     await close(cancelled);
 

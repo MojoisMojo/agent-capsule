@@ -887,6 +887,8 @@ async function signedIn(run, task, staleDocument) {
   const {tab,service} = task;
   while (!run.stop && run.waiting.has(tab)) {
     const ready = await bounded(async () => {
+      const current = await chrome.tabs.get(tab);
+      if (!current.url?.startsWith(service.site + "/")) return false;
       const status = await guarded(tab,signInStatus,[service.site,true]);
       if (status?.error === "rateLimited") return true;
       // An API 401 can leave the old chat UI mounted. Require a login
@@ -905,12 +907,14 @@ async function signedIn(run, task, staleDocument) {
 async function waitForSignIn(run) {
   const tasks = [...run.waiting.values()];
   state(t("Waiting for sign-in · ", "等待登录 · ") + tasks.map(task=>task.service.name).join(t(", ","、")));
+  for (const item of tasks) field(item.service.id + "Pause").hidden = true;
   field("login").hidden = false;
   field("bar").removeAttribute("value");
   chrome.windows.update(tasks[0].window,{focused:true}).catch(() => {});
   run.receiver?.waitingForLogin(true);
   const task = await Promise.race(tasks.map(item=>item.ready));
   run.receiver?.waitingForLogin(false);
+  for (const item of tasks) field(item.service.id + "Pause").hidden = false;
   field("login").hidden = true;
   if (run.stop) return;
   run.waiting.delete(task.tab);
@@ -979,7 +983,10 @@ async function collectSites(run, selected) {
     if (!step.done || queue.some(item => item.until) || !queue.length && run.waiting.size) await closeTab(run);
   }
   if (run.stop) {
-    for (const service of unfinished) warn(service.name + t(" · Collection incomplete", " · 未收齐"));
+    for (const service of unfinished) {
+      field(service.id + "State").textContent = t("Stopped", "已停止");
+      warn(service.name + t(" · Collection incomplete", " · 未收齐"));
+    }
   }
 }
 
@@ -1089,7 +1096,9 @@ async function start(launch, receiver) {
     if (!run.stop && !run.limited && run.read + run.unopened < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
     if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
       "有会话跳过或前文未能加载完整。可用单条预览复核。"));
-    state(run.stop ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
+    const stopped = run.imported || run.duplicates ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
+      t("Stopped", "已停止");
+    state(run.stop ? stopped :
       run.pending ? t("Collection finished · Check unsaved chats", "收集结束 · 部分会话待补录") :
       run.limited ? t("Site paused · Collection incomplete", "网站要求暂停，尚未收齐") :
       field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
