@@ -1,11 +1,12 @@
 import {bounded, deliveryQueue} from "./delivery.js";
 import {claimReceiver} from "./receiver.js";
 import {watchRevisions} from "./revisions.js";
-import {sidebarLog} from "./sidebar-log.js";
+import {sidebarLog, doubaoCounts} from "./sidebar-log.js";
+import {installDoubaoSidebar} from "./doubao.js";
 import {guarded, cooldown, limitNotice} from "./limits.js";
 import {sitePace, pacedRead, waitUntil} from "./pacing.js";
 import {visitGemini} from "./gemini.js";
-import {captureChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
+import {probeChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
 import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
 import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint, savePartial} from "./scope.js";
@@ -22,7 +23,8 @@ const current = controls(existing);
 document.querySelector("header small").textContent += " · v" + collectorVersion;
 if (current) {
   const path = new URL(existing.url).pathname;
-  const saved = current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+  const saved = current.id === "doubao-web" ? /^\/chat\/(?:bot\/chat\/)?\d{1,32}\/?$/ :
+    current.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
     /^\/(?:u\/\d+\/)?(?:app(?:\/[\w-]+)?|gem\/[a-f0-9]{1,64}\/[\w-]+)\/?$/;
   if (saved.test(path)) current.home = current.site + path;
 }
@@ -114,10 +116,17 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const run = active;
   if (!run || (msg.job || msg.popupId) !== run.id || sender.tab?.id !== run.reading) return;
   if (msg.type === "capsule-sidebar" || msg.type === "capsule-progress") run.progressTick?.(msg.count);
+  if (msg.type === "capsule-sidebar-page" && run.scanningDoubao) {
+    run.progressTick?.(msg.pages,"pages");
+    state(t("Checking the Doubao chat list · Page ","正在核对豆包会话列表 · 第 ") + msg.pages + t(""," 页"));
+  }
   if (msg.type === "capsule-sidebar") {
     field("found").textContent = run.found + msg.count;
     run.log?.sample(msg.sample,msg.count);
-    if (run.diagnose) state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
+    if (run.scanningDoubao && msg.sample?.background) {
+      state(t("Keep the Doubao work window visible to load older chats.",
+        "请让豆包工作窗口保持可见，以便加载更早的会话。"));
+    } else if (run.diagnose || run.scanningDoubao) state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
   }
   if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
   respond(!run.stop && run.tab === run.reading);
@@ -227,6 +236,8 @@ async function discover(run, service, refresh) {
         if (visible?.error === "rateLimited") return visible;
         if (visible?.site === service.site) run.log.sample(visible.sample,visible.count);
         if (visible?.site === service.site && visible.count) {
+          run.scanningDoubao = service.id === "doubao-web";
+          if (run.scanningDoubao) await inject(id,installDoubaoSidebar);
           state(t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name);
           return guarded(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, ""),false,null,mode]);
         }
@@ -242,9 +253,10 @@ async function discover(run, service, refresh) {
     }
     return {reason:run.verifying ? "verification" : "timeout"};
   };
-  return visit(run,home,id => run.diagnose ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
+  return visit(run,home,id => run.diagnose || service.id === "doubao-web" ? scan(id) : watchRevisions(id,service.site,()=>scan(id))).finally(() => {
     field("existingTab").hidden = true;
     field("useTab").onclick = null;
+    run.scanningDoubao = false;
     run.opened = false;
     run.verifying = false;
   });
@@ -261,7 +273,7 @@ async function readOne(run, item, refresh) {
       if (run.stop || run.tab !== id) return;
       // Unrelated resources can keep the tab loading long after the chat
       // is readable. Probe the document, validating its identity on each read.
-      const result = await guarded(id, captureChat, [item.url]).catch(() => null);
+      const result = await probeChat(id, item.url).catch(() => null);
       if (!result || result.error) {
         previous = undefined;
         if (result?.error === "size" || result?.error === "rateLimited") return result;
@@ -289,9 +301,10 @@ async function readOne(run, item, refresh) {
       const snapshot = JSON.stringify(result);
       if (snapshot === previous) {
         if (run.expanding) state(run.expanding);
-        const expanded = await readChat(id, item.url, true, run.id,activityClock).catch(() => null);
+        if (result.ready) refresh?.();
+        const expanded = await readChat(id, item.url, true, run.id,activityClock,true).catch(() => null);
         if (run.tab !== id || run.stop) return;
-        if (expanded?.messages || expanded?.error === "size" || expanded?.error === "rateLimited") return expanded;
+        if (result.ready || expanded?.messages || expanded?.error === "size" || expanded?.error === "rateLimited") return expanded;
         previous = undefined;
         reason = expanded?.error || "access";
       } else {
@@ -315,6 +328,10 @@ function skipped(run, service, error) {
     gap:t("Incomplete chat left out of History. Could not join adjacent message groups", "前后两段消息未能衔接，未写入历史"),
     limit:t("Incomplete chat left out of History. Reached the scrolling or time limit", "前文加载达到滚动或时间上限，未写入历史"),
     layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
+    filtered:t("Messages returned without supported visible text. Skipped this chat", "已收到消息，未找到可识别的可见正文，已跳过此会话"),
+    login:t("Sign in to Doubao and retry", "请登录豆包后重试"),
+    denied:t("Check Doubao access or verification before retrying", "请检查豆包的访问权限或验证提示后重试"),
+    noRows:t("Doubao returned an empty message list", "豆包返回的消息列表为空"),
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
     changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
     size:t("Chat exceeds the size limit", "会话过大，超过读取上限"),
@@ -448,6 +465,10 @@ function dateCoverage(run, service, total, dated, days, activity = 0) {
   const note = document.createElement("small");
   note.textContent = !total ? "" : (total - dated) + t(" messages lack dates and cannot count toward a year.",
     " 条消息缺少日期，无法计入年度总结。");
+  if (service.id === "doubao-web") {
+    if (total) box.append(note);
+    return;
+  }
   const link = document.createElement("a");
   const chat = service.id === "chatgpt";
   link.href = chat ? "https://chatgpt.com/#settings/DataControls" : "https://takeout.google.com/";
@@ -600,6 +621,9 @@ async function* collect(run, service) {
     field("bar").removeAttribute("value");
     entry = run.log.begin(service.id);
     result = cooldown(service.id) || await pageTask(run,refresh => discover(run,service,refresh),35000);
+    if (service.id === "doubao-web" && Number.isSafeInteger(result?.pages)) {
+      entry.recent = {pages:result.pages,excluded:result.excluded};
+    }
     const limited = result?.error === "rateLimited";
     run.log.finish(run.stop ? "stopped" : limited ? "rateLimited" : result?.reason,result?.count);
     if (run.stop) return;
@@ -612,6 +636,11 @@ async function* collect(run, service) {
     return;
   }
   if (run.stop) return;
+  if (result?.error === "access" || result?.error === "page") {
+    label.textContent = t("Could not confirm the chat list", "未能确认会话列表");
+    warn(service.name + t(" · Check the work window and retry.", " · 请检查工作窗口后重试。"));
+    return;
+  }
   if (result?.reason === "verification" || result?.reason === "timeout") {
     label.textContent = t("Sidebar timed out", "侧栏加载超时");
     warn(service.name + t(" · Sign in, check the sidebar and retry this site.", " · 请确认已登录并已展开侧栏，之后单独重试该网站。"));
@@ -624,8 +653,18 @@ async function* collect(run, service) {
     dateCoverage(run,service,0,0,0);
     return;
   }
+  if (entry.recent) {
+    run.checkedRecent = true;
+    const note = document.createElement("p");
+    note.textContent = t("Doubao · Verified recent chat pages: ","豆包 · 已核对普通会话列表，页数 ") + entry.recent.pages +
+      t(" · Excluded from the additional results: "," · 补充列表中已排除 ") + entry.recent.excluded;
+    field("dates").append(note);
+  }
   if (result.reason !== "settled") {
-    const why = result.reason === "stalled" ?
+    const why = result.reason === "stalled" && result.background ?
+      t("The work window is in the background. Keep it visible when retrying",
+        "工作窗口在后台，侧栏可能未加载完整。重试时请让豆包工作窗口保持可见") :
+      result.reason === "stalled" ?
       t("No new sidebar links for 30 seconds", "侧栏 30 秒没有加载出新会话") :
       result.reason === "limit" ? t("Sidebar scan limit reached", "已达到侧栏扫描上限") :
         t("Sidebar not found", "未找到侧栏");
@@ -656,9 +695,11 @@ async function* collect(run, service) {
       render(run);
       continue;
     }
+    // Doubao can try three first-page types, each with a 12 s deadline.
+    const idleMs = service.id === "doubao-web" ? 45000 : 20000;
     const read = () => pacedRead(service.id, pace, run.controller.signal,
       until => state(service.name + t(" · Next chat after ", " · 下一条读取时间 ") + new Date(until).toLocaleTimeString()),
-      () => { state(run.loading); return pageTask(run,refresh => readOne(run,item,refresh),20000); });
+      () => { state(run.loading); return pageTask(run,refresh => readOne(run,item,refresh),idleMs); });
     let data;
     while (!run.stop) {
       run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
@@ -677,6 +718,17 @@ async function* collect(run, service) {
       run.progress = progress;
     }
     if (run.stop || data?.error === "rateLimited") break;
+    if (service.id === "doubao-web" && data) {
+      entry.doubao = doubaoCounts(data,entry.doubao);
+      if (data.coverage) {
+        if (data.coverage.counts?.unreadableText) {
+          partialRead = true;
+          run.partial++;
+        }
+        delete data.coverage.trialType;
+        delete data.coverage.counts;
+      }
+    }
     if (data?.messages && (!Array.isArray(data.messages) || !data.messages.length)) data = {error:"layout"};
     // A truncated snapshot would be treated as a new version of an
     // existing chat. Keep manual previews available, but never index it
@@ -686,18 +738,19 @@ async function* collect(run, service) {
     const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
     if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
       const reason = incomplete ? data.coverage.reason : size ? "size" : data?.error;
-      skipped(run, service, reason);
+      const blocked = data?.issue === "login" || data?.issue === "denied";
+      skipped(run, service, blocked ? data.issue : data?.issue === "empty" ? "noRows" : reason);
       entry.failed++;
       if (reason === "loading") entry.timeouts = (entry.timeouts || 0) + 1;
       if (reason === "gap" || reason === "layout") entry[reason] = (entry[reason] || 0) + 1;
-      if (data?.error === "verification") break;
+      if (data?.error === "verification" || blocked) break;
       if (!consecutive && run.tab !== undefined) {
         const counts = await bounded(() => inject(run.tab, inspectLayout),run.controller.signal,2000).catch(() => null);
         if (counts) field("diagnosis").textContent = service.name + " · " + layoutSummary(counts);
       }
       // A verified chat with a local gap is excluded individually. It
       // does not mean that the site or the next chat is unreachable.
-      if (incomplete) consecutive = 0;
+      if (incomplete || service.id === "doubao-web" && reason === "filtered") consecutive = 0;
       else if (++consecutive === 3) {
         warn(service.name + t(" · Stopped this site after 3 consecutive failures. Check the site before retrying.",
           " · 连续 3 次读取失败，已停止此网站。请检查网页后重试。"));
@@ -932,7 +985,8 @@ async function start(launch, receiver) {
       !run.messages && run.undated ? t("Some messages lack dates · No new dated messages", "部分消息缺少日期，没有新增的带日期消息") :
       !run.messages && run.unchanged ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       !run.messages && run.range === "year" ? t("No dated messages in range.", "没有符合日期的消息。") :
-      field("dates").querySelector("a") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
+      field("dates").querySelector("small") ? t("Finished · Some messages lack dates", "收集结束 · 部分消息缺少日期") :
+      run.checkedRecent ? t("Finished · Doubao chat list checked","收集结束 · 已核对豆包普通会话列表") :
       !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       t("Finished · Visible chats only", "收集结束 · 仅限可见记录"));
   } catch {
@@ -977,11 +1031,16 @@ async function checkPage(launch) {
     lines.push(label + " · " + (layoutSummary(layout) || "unavailable"),
       "user=" + user + " · assistant=" + (rows.length - user) + " · dated=" +
       rows.filter(row => row.postedAt || row.postedOn).length + " · " + reason);
+    if (current?.id === "doubao-web") {
+      const details = layoutSummary(doubaoCounts(data));
+      if (details) lines.push(details);
+    }
     field("report").textContent = lines.join("\n");
     field("report").hidden = false;
   }
   try {
-    const route = current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
+    const route = current?.id === "doubao-web" ? /^\/chat\/(?:bot\/chat\/)?\d{1,32}\/?$/ :
+      current?.id === "chatgpt" ? /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ :
       /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/;
     if (!current || current.id !== launch.client || !route.test(new URL(existing.url).pathname) ||
         new URL(existing.url).searchParams.has("authuser")) {
@@ -992,10 +1051,12 @@ async function checkPage(launch) {
     const url = current.home.replace(/\/$/, "");
     const markers = id => inject(id, inspectLayout).catch(() => null);
     const layout = await markers(source);
-    const here = await readChat(source, url, false).catch(() => null);
+    const here = await readChat(source, url, false, null, null, true).catch(() => null);
     record("Tab", layout, here);
     const block = here?.error === "rateLimited" ? here : cooldown(current.id);
     if (block) return state(limitNotice(current.id,block,t));
+    if (here?.issue === "login" || here?.issue === "denied")
+      return state(t("Check sign-in or verification before retrying.", "请检查登录状态或网站验证提示后重试。"));
     if (run.stop || here?.error === "page") {
       state(t("Check cancelled or tab changed.", "已取消或原页面发生跳转。"));
       return;

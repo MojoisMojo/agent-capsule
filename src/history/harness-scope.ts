@@ -1,5 +1,5 @@
 import {harnessId} from '../harnesses/catalog.ts';
-import {desktopReaders,historyReaders,isOfficeSelector,isOptInProfile,isProfileClient,isReader,isWebClient,isWebHistoryClient,webHistoryClients,
+import {defaultWebClients,desktopReaders,historyReaders,isOfficeSelector,isOptInProfile,isProfileClient,isReader,isWebClient,isWebHistoryClient,webHistoryClients,
   type OfficeSelector,type ProfileClient,type WebHistoryClient} from './clients.ts';
 
 const qoderFamilies={qoder:['qoder-app','qoder-cn-app'],qodercli:['qoder-cli','qoder-cn-cli']} as const;
@@ -66,7 +66,7 @@ export function collectionSelection(values:Record<string,unknown>){
   const clients=scope.indexed.filter(isProfileClient);
   if(clients.length!==scope.indexed.length)throw new Error('Use cap recall import with a file for this client.');
   // File imports belong in an offline export, never in a browser request.
-  const web=scope.web.filter(isWebClient);
+  const web=names.has('all')?[...defaultWebClients]:scope.web.filter(isWebClient);
   if(!names.has('all') && web.length!==scope.web.length)
     throw new Error('For DeepSeek web, use cap recall import "export.zip" --harness deepseek.');
   return {...scope,web,office:{clients,profile,...(ifInstalled.length?{ifInstalled}:{})},roam};

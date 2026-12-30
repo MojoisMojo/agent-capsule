@@ -7,6 +7,7 @@ export const t = (en, cn) => zh ? cn : en;
 export const services = [
   {id:"chatgpt", name:"ChatGPT", site:"https://chatgpt.com", home:"https://chatgpt.com/"},
   {id:"gemini", name:"Gemini", site:"https://gemini.google.com", home:"https://gemini.google.com/app"},
+  {id:"doubao-web", name:t("Doubao","豆包"), site:"https://www.doubao.com", home:"https://www.doubao.com/chat/"},
 ];
 export const chosen = () => services.filter(s => field(s.id).checked);
 export const accessFor = direct => ({
@@ -42,6 +43,7 @@ export function controls(tab) {
     <div class="sites">
       <label><input type="checkbox" id="chatgpt"> <span data-zh="ChatGPT（网页端）">ChatGPT (Web)</span> <small id="chatgptState"></small></label>
       <label><input type="checkbox" id="gemini"> <span data-zh="Gemini（网页端）">Gemini (Web)</span> <small id="geminiState"></small></label>
+      <label><input type="checkbox" id="doubao-web"> <span data-zh="豆包（网页端）">Doubao (Web)</span> <small id="doubao-webState"></small></label>
     </div>
     <label class="choice"><span data-zh="收集范围">Range</span>
       <select id="range">
@@ -62,7 +64,8 @@ export function controls(tab) {
     <p class="hint" id="privacyNote"></p>`;
   document.documentElement.lang = t("en", "zh-CN");
   if (zh) for (const el of document.querySelectorAll("[data-zh]")) el.textContent = el.dataset.zh;
-  for (const service of services) field(service.id).checked = !current || current === service;
+  // The active tab identifies single-chat tools. Bulk collection starts with every site.
+  for (const service of services) field(service.id).checked = true;
   function selection() {
     const modes = chosen().map(s => localStorage.getItem("capsule.quick." + s.site));
     field("remember").checked = !!modes.length && modes.every(Boolean);

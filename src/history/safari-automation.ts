@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {pageScript,pollScript,type PageAction} from './safari-page.js';
 import {chineseUI} from './web-coverage.ts';
-import type {WebClient} from './web.ts';
+import type {SafariClient} from './clients.ts';
 
 const t=(en:string,zh:string)=>chineseUI()?zh:en;
 export const safariSite={chatgpt:'https://chatgpt.com',gemini:'https://gemini.google.com'};
@@ -43,7 +43,7 @@ export const runAppleScript:RunScript=source=>new Promise((resolve,reject)=>{
 });
 
 export type Delay=(ms:number)=>Promise<void>;
-export function safariWindow(client:WebClient,execute:RunScript,delay:Delay){
+export function safariWindow(client:SafariClient,execute:RunScript,delay:Delay){
   const site=safariSite[client],home=site+(client==='gemini'?'/app':'/');
   let windowId='';
   function tell(body:string){

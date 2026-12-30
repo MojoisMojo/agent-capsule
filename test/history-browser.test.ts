@@ -6,7 +6,8 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {receiveBrowser} from '../src/history/receive-browser.ts';
-import {importHistory} from '../src/history/transfer.ts';
+import {importHistory,exportHistory} from '../src/history/transfer.ts';
+import {historyStatus} from '../src/history/status.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {planTree} from '../src/tree.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
@@ -56,7 +57,7 @@ test('a single preview reads only the matching sidebar name and diagnostics read
 });
 
 test('browser titles can be backfilled without adding messages or leaking into receipts',async()=>{
-  for(const client of ['gemini','chatgpt']){
+  for(const client of ['gemini','chatgpt','doubao-web']){
     const data=sample(client);
     save(data);
     await importHistory(file,false,home);
@@ -80,7 +81,7 @@ test('browser titles can be backfilled without adding messages or leaking into r
 });
 
 test('browser previews keep conversation order without inventing message dates or exporting raw identifiers',async()=>{
-  for(const client of ['gemini','chatgpt']){
+  for(const client of ['gemini','chatgpt','doubao-web']){
     const data=sample(client);
     save(data);
     const result=await importHistory(file,false,home);
@@ -101,6 +102,32 @@ test('browser previews keep conversation order without inventing message dates o
   }
   expect(searchHistory([],{since:'2020-01-01'},home).items).toHaveLength(0);
   expect(planTree(root,10,'workspace').excluded).toContainEqual({path:'sample.capchat',reason:'private-history'});
+});
+
+test('Doubao web keeps dated and undated turns separate from office files across archive round trips',async()=>{
+  const full={...sample('doubao-web'),title:'测试对话',messages:[
+    {role:'user',text:'没有时间的消息'},
+    {role:'assistant',text:'按天记录',postedOn:'2026-04-05'},
+    {role:'user',text:'本年消息',postedAt:'2026-05-07T10:11:12.000Z'},
+  ]};
+  save({...full,messages:full.messages.slice(1),positions:[1,2]});
+  await importHistory(file,false,home,'doubao-web');
+  save(full);
+  await importHistory(file,true,home,'doubao-web');
+  const {file:archive}=await exportHistory('web.hcapsule',root,home,{HOME:root},false,'doubao-web');
+  const copy=join(root,'copy');
+  await importHistory(archive,true,copy);
+  for(const dir of [home,copy]){
+    const status=historyStatus(dir,undefined,2026);
+    expect(status.web['doubao-web']).toMatchObject({messages:3,dated:2,undated:1});
+    expect(status.annual?.clients['doubao-web']).toMatchObject({messages:2,user:1,assistant:1});
+    expect(searchHistory(['按天记录'],{harness:'doubao-web'},dir).items).toMatchObject([{title:'测试对话',time:'2026-04-05'}]);
+    expect(searchHistory([],{harness:'doubao'},dir).items).toEqual([]);
+  }
+  await expect(importHistory(file,true,home,'gemini')).rejects.toThrow('selected service');
+  const html=join(root,'MyActivity.html');
+  writeFileSync(html,'<div>unrelated</div>');
+  await expect(importHistory(html,false,home,'doubao-web')).rejects.toThrow('.capchat');
 });
 
 test('browser import rejects unknown clients, roles, broken and empty previews',async()=>{
@@ -153,12 +180,12 @@ test('preview import works through the packaged launcher without any browser or 
   expect(JSON.parse(lookup.stdout).items[0].text).toBe('Plan A');
 });
 
-test('the extension has no background script and only optional access to two chat sites',()=>{
+test('the extension has no background script and only optional access to the three chat sites',()=>{
   const manifest=JSON.parse(readFileSync(join(import.meta.dir,'../integrations/browser/manifest.json'),'utf8'));
   expect(manifest.permissions).toEqual(['activeTab','scripting']);
   expect(manifest.optional_permissions).toEqual(['nativeMessaging']);
   expect(manifest.host_permissions).toBeUndefined();
-  expect(manifest.optional_host_permissions).toEqual(['https://chatgpt.com/*','https://gemini.google.com/*']);
+  expect(manifest.optional_host_permissions).toEqual(['https://chatgpt.com/*','https://gemini.google.com/*','https://www.doubao.com/*']);
   expect(manifest.content_scripts).toBeUndefined();
   expect(manifest.background).toBeUndefined();
   expect(manifest.content_security_policy.extension_pages).toContain("default-src 'none'");
@@ -594,6 +621,12 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       const page=await fetch(url).then(r=>r.text());
       expect(page).toContain('Copy this link');
       expect(page).toContain('href="https://chat.deepseek.com/"');
+      expect(page).toContain('href="https://chatgpt.com/#settings/DataControls"');
+      expect(page).toContain('href="https://takeout.google.com/"');
+      expect(page).toContain('value="chatgpt" checked');
+      expect(page).toContain('value="gemini" checked');
+      expect(page).toContain('value="doubao-web" checked');
+      expect(page).not.toContain('value="deepseek"');
       expect(page).toContain('local ZIP path');
       expect(page).toContain('Data Management');
       expect(page).toContain('button to change to Download');
@@ -601,7 +634,21 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       expect(page).toContain('Return to your chat');
       expect(page).not.toContain('cap recall');
       expect(existsSync(marker)).toBeFalse();
-      expect(await post('/claim').then(r=>r.json())).toMatchObject({sites:['chatgpt','gemini']});
+      const select=(sites:string,origin=url.origin,source='same-origin')=>fetch(url.href+'/select',{method:'POST',
+        headers:{origin,'sec-fetch-site':source,'x-capsule-sites':sites}});
+      expect((await post('/claim')).status).toBe(409);
+      expect((await select('gemini','https://example.org')).status).toBe(403);
+      expect((await select('gemini',url.origin,'cross-site')).status).toBe(403);
+      for(const invalid of ['','chatgpt,chatgpt','deepseek','doubao-web,other'])
+        expect((await select(invalid)).status).toBe(400);
+      const sites=json?['doubao-web']:['chatgpt','gemini'];
+      expect((await select(sites.join(','))).status).toBe(204);
+      expect((await select(sites.join(','))).status).toBe(204);
+      expect((await select('gemini')).status).toBe(409);
+      expect(await post('/claim').then(r=>r.json())).toMatchObject({sites});
+      expect((await select('gemini')).status).toBe(403);
+      expect((await post('/zip/doubao-web')).status).toBe(409);
+      if(json)expect((await post('/zip/chatgpt')).status).toBe(409);
     }finally{await post('/done');}
   }
 },20000);
@@ -614,7 +661,7 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
   const result=run();
   expect(result.status,result.stderr).toBe(0);
   const {browser}=JSON.parse(result.stdout);
-  expect(browser).toMatchObject({diagnose:true,opened:false,sites:['chatgpt','gemini']});
+  expect(browser).toMatchObject({diagnose:true,opened:false,sites:['chatgpt','gemini','doubao-web']});
   const url=new URL(browser.url);
   const manifest=JSON.parse(readFileSync(join(browser.directory,'manifest.json'),'utf8'));
   const id=createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32)
@@ -623,7 +670,7 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
   const post=(path:string)=>fetch(new URL(path,url),{method:'POST',
     headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
   try{
-    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini']});
+    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini','doubao-web']});
     for(const path of ['/import','/export','/zip/chatgpt','/zip/gemini'])expect((await post(path)).status).toBe(403);
     expect(existsSync(join(home,'history'))).toBeFalse();
   }finally{await post('/done');}
@@ -651,7 +698,7 @@ test('web-only year launch enforces the requested dates, even for an old or mism
     expect(claim).toMatchObject({sites:[],selected:['chatgpt','gemini'],range:'year',empty:['chatgpt','gemini']});
     const now=claim.collectedAt;
     const make=(ms:number)=>({...sample(),messages:[{role:'user',text:'dated',postedAt:new Date(ms).toISOString()}]});
-    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1)]){
+    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1),{...make(now),client:'doubao-web'}]){
       expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[make(now),data]})).status).toBe(400);
     }
     expect((await post('/zip/gemini',{})).status).toBe(403);
@@ -688,6 +735,10 @@ test('a per-run receiver starts during another write, accepts only its selected 
     expect(guide).not.toContain(secret);
     expect(guide).toContain('Gemini (Web)');
     expect(guide).not.toContain('ChatGPT (Web)');
+    expect(guide).toContain('href="https://chat.deepseek.com/"');
+    expect(guide).not.toContain('id="sites"');
+    expect((await fetch(browser.url+'/select',{method:'POST',
+      headers:{origin:url.origin,'sec-fetch-site':'same-origin','x-capsule-sites':'doubao-web'}})).status).toBe(403);
     const reveal=(origin:string)=>fetch(browser.url+'/show',{method:'POST',
       headers:{origin,'x-capsule-show':'folder','sec-fetch-site':'same-origin'}});
     expect((await reveal('https://example.org')).status).toBe(403);

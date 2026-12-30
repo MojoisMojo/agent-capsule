@@ -14,7 +14,7 @@ import {readWebZip} from './history/web-zip.ts';
 import {installationGuide,revealExtension} from './history/browser-guide.ts';
 import {desktopAvailable,requireDesktop} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
-import {webClients} from './history/web-coverage.ts';
+import {acceptsWebFile,webClients} from './history/clients.ts';
 
 requireDesktop();
 const [id,...requested]=process.argv.slice(2);
@@ -24,8 +24,10 @@ if(diagnose||range)requested.shift();
 const standby=requested[0]==='--standby';
 if(standby)requested.shift();
 let collectedAt=0;
-const sites=webClients.filter(site=>requested.includes(site));
-if(!/^[a-p]{32}$/.test(id)||!sites.length||sites.length!==requested.length)throw new Error('Invalid browser selection.');
+const available=webClients.filter(site=>requested.includes(site));
+if(!/^[a-p]{32}$/.test(id)||!available.length||available.length!==requested.length||standby && diagnose)
+  throw new Error('Invalid browser selection.');
+let sites=standby?[]:available;
 const home=capsuleHome(),directory=join(home,'browser','extension');
 const job=randomBytes(16).toString('hex'),secret=randomBytes(32).toString('base64url');
 const proof=createHash('sha256').update(secret).digest('hex');
@@ -56,8 +58,21 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   if(!claimed && req.method==='GET' && req.url==='/'+job){
     res.writeHead(200,{'content-type':'text/html; charset=utf-8',
       'content-security-policy':"default-src 'none'; script-src 'nonce-"+job+"'; style-src 'nonce-"+job+"'; connect-src 'self' "+origin+"; frame-ancestors 'none'"});
-    res.end(installationGuide(directory,origin,job,sites,expires,process.platform,diagnose?'diagnose':standby?'standby':range));
+    res.end(installationGuide(directory,origin,job,available,expires,process.platform,{diagnose,standby,range}));
     return;
+  }
+  // A link can be opened in two tabs. Lock the selection on the first
+  // successful click and allow only identical retries before the claim.
+  if(standby && !claimed && req.method==='POST' && req.url==='/'+job+'/select'){
+    if(req.headers.origin!=='http://'+host || req.headers['sec-fetch-site']!=='same-origin')return reply(403);
+    const header=req.headers['x-capsule-sites'];
+    if(typeof header!=='string')return reply(400);
+    const names=header.split(',');
+    const selected=available.filter(site=>names.includes(site));
+    if(!selected.length || selected.length!==names.length)return reply(400);
+    if(sites.length && sites.join(',')!==selected.join(','))return reply(409);
+    sites=selected;
+    return reply(204);
   }
   if(!claimed && req.method==='POST' && req.url==='/'+job+'/show'){
     if(req.headers.origin!=='http://'+host || req.headers['x-capsule-show']!=='folder' ||
@@ -77,6 +92,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   }
   if(req.method!=='POST'||req.headers['x-capsule-web']!==secret)return reply(403);
   if(req.url==='/claim' && !claimed){
+    if(!sites.length)return reply(409);
     claimed=true;
     removeTicket();
     idle.refresh();
@@ -115,7 +131,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   }
   // File selection is explicit. Never accept a filesystem path or a
   // service outside this job. Keep the original ZIP out of History.
-  const site=sites.find(name=>req.url==='/zip/'+name);
+  const site=sites.filter(name=>acceptsWebFile(name)).find(name=>req.url==='/zip/'+name);
   if(req.url!=='/import'&&!site)return reply(409);
   if(busy)return reply(409,{error:'busy'});
   if(site && range==='year')return reply(403);
@@ -134,7 +150,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
     if(bytes!==size)throw new Error();
     const {imported,messages,duplicates,conflicts,keptBoth,web}=site?
       await importSessions(home,true,add=>readWebZip(body,add,site)):
-      await importBrowserChats(body,true,home,sites.length===1?sites[0]:undefined,
+      await importBrowserChats(body,true,home,sites,
         range==='year'?{from:yearStart(collectedAt),to:collectedAt,first:localDay(yearStart(collectedAt)),last:localDay(collectedAt)}:undefined);
     idle.refresh();
     const coverage=site && web?.[site];

@@ -16,7 +16,7 @@
 | 豆包 | `cap recall import chat.json --harness doubao` | 按文件结构识别豆包工作的消息页或豆包 CLI 的问答。也可单独导入一个主助手的 `trajectory.jsonl`，轨迹没有可靠日期 |
 | 百度搭子企业版 | `cap recall import events.json --harness dumate` | 一个会话的主线程消息事件。只有服务器处理时间时保留为无日期 |
 
-用 `cap recall --local --harness codex,workbuddy,qwenwork` 可以混选编程和办公客户端。豆包和百度搭子企业版通过文件导入。
+用 `cap recall --local --harness codex,workbuddy,qwenwork` 可以混选编程和办公客户端。豆包工作、豆包 CLI 和百度搭子企业版通过文件导入。豆包网页版单独用 `cap recall --harness doubao-web` 从浏览器收集。
 
 `qoder` 和 `qodercli` 分别选择桌面端和 CLI，国际版和 CN 版使用相同的命令，自动跳过本机未找到的来源。一起采集可用来源时，运行 `cap recall --local --harness qoder,qodercli --json`，把回执中的 `directory` 交给 Recap。Qoder 来源需显式选择，不加入默认扫描、`all`、SSH 或 `.hcapsule` 导出；快照未加密，不能用于恢复或继续原生会话。
 

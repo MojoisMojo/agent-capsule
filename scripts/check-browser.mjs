@@ -30,12 +30,12 @@ const root=mkdtempSync(join(tmpdir(),'cap-browser-check-'));
 const folder=join(root,"extension");
 cpSync(resolve('integrations/browser'),folder,{recursive:true});
 const manifest=JSON.parse(readFileSync(join(folder,'manifest.json')));
-// Automation has no toolbar click. Grant the two fixture hosts to a
+// Automation has no toolbar click. Grant the fixture hosts to a
 // disposable copy, never the installed extension or a signed-in profile.
 delete manifest.optional_host_permissions;
 manifest.permissions.push(...manifest.optional_permissions);
 delete manifest.optional_permissions;
-manifest.host_permissions=['https://chatgpt.com/*','https://gemini.google.com/*'];
+manifest.host_permissions=['https://chatgpt.com/*','https://gemini.google.com/*','https://www.doubao.com/*'];
 writeFileSync(join(folder,'manifest.json'),JSON.stringify(manifest));
 const chrome=spawn(process.env.CHROME || 'google-chrome',[
   '--headless=new','--user-data-dir='+root,'--no-first-run','--no-default-browser-check','--disable-background-networking',
@@ -133,7 +133,7 @@ try{
   const mock={};
   const verificationPages=new Set();
   const limitedPages=new Set();
-  const paths=['https://chatgpt.com/*','https://gemini.google.com/*'];
+  const paths=['https://chatgpt.com/*','https://gemini.google.com/*','https://www.doubao.com/*'];
   const intercept=sessionId=>send('Fetch.enable',{patterns:paths.map(urlPattern=>({urlPattern}))},sessionId);
   listeners.push(async m=>{
     if(m.method==='Target.attachedToTarget' && m.params.waitingForDebugger){
@@ -149,7 +149,7 @@ try{
       const url=m.params.request.url;
       // A resource that never completes keeps Chrome's status at loading.
       if(url==='https://chatgpt.com/slow-image')return;
-      const body=mock[url]??'';
+      const body=typeof mock[url]==='function'?mock[url](m.params.request):mock[url]??'';
       await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:limitedPages.has(url)?429:verificationPages.has(url)?403:body?200:404,
         responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
         body:Buffer.from(body).toString('base64')},m.sessionId);
@@ -256,6 +256,85 @@ try{
   await waitFor(job,'document.getElementById("sources")?.disabled===false');
   assert.equal(await job.evaluate('document.getElementById("run").hidden'),true);
   await send('Target.closeTarget',{targetId:job.targetId});
+  // The Doubao sidebar renders both links and virtual rows with string IDs.
+  // Use the real extension's CLI ticket, isolated fetch and local receiver.
+  const doubao='https://www.doubao.com';
+  const longId='9123456789123456789';
+  mock[doubao+'/chat/']='<div data-testid="flow_chat_sidebar">'+
+    '<div data-testid="conversation-list-v2-item" data-conversation-id="'+longId+'">'+
+    '<span class="flex-1">合成会话</span><button>Menu</button></div>'+
+    '<a href="/chat/'+longId+'">Duplicate</a>'+
+    '<a href="/work/15"><div data-testid="conversation-list-v2-item" data-conversation-id="15">Work</div></a>'+
+    '<div data-testid="conversation-list-v2-item" data-conversation-id="16"><a href="/chat/17">Mismatch</a></div>'+
+    '<div data-testid="archived-section-visible"><a href="/chat/12">Private</a></div>'+
+    '<a hidden href="/chat/13">Hidden</a><a href="/work/123">Work</a></div>'+
+    '<main><a href="/chat/14">Message link</a></main>';
+  mock[doubao+'/chat/'+longId]=mock[doubao+'/chat/'];
+  const endpoint=doubao+'/im/chain/single?aid=497858&device_platform=web&version_code=20800&doubao_device_platform=web'+
+    '&real_aid=497858&pkg_type=release_version&samantha_web=1&web_platform=browser&use-olympus-account=1';
+  const pages=[];
+  mock[endpoint]=request=>{
+    assert.equal(request.method,'POST');
+    const query=JSON.parse(request.postData).uplink_body.pull_singe_chain_uplink_body;
+    assert.equal(query.conversation_id,longId);
+    pages.push(query.anchor_index);
+    const overlap={message_id:'2',index_in_conv:2,sender_type:2,create_time:1767225600,
+      content_block:[{content:{text_block:{text:'答复'}}}]};
+    const first=query.anchor_index===Number.MAX_SAFE_INTEGER;
+    const messages=first?[{message_id:'3',index_in_conv:3,user_type:1,content:'没有日期'},overlap]:
+      [overlap,{message_id:'1',index_in_conv:1,sender_type:1,create_time:'1767225599',content:'{"text":"合成提问"}'}];
+    return JSON.stringify({downlink_body:{pull_singe_chain_downlink_body:{messages,has_more:first}}});
+  };
+  const guide=webCli('recall','--local').browser;
+  assert.equal(guide.standby,true);
+  const doubaoPage=await createPage(guide.url);
+  await waitFor(doubaoPage,'document.getElementById("start")?.hidden===false');
+  assert.equal(await doubaoPage.evaluate('document.querySelectorAll("#exports a").length'),3);
+  assert.deepEqual(await doubaoPage.evaluate('Array.from(document.querySelectorAll("#sites input:checked"),el=>el.value)'),['chatgpt','gemini','doubao-web']);
+  await doubaoPage.evaluate('for (const el of document.querySelectorAll("#sites input:checked")) el.click()');
+  assert.ok(await doubaoPage.evaluate('document.getElementById("start").disabled'));
+  assert.deepEqual(await workTabs(),[]);
+  assert.equal(pages.length,0);
+  await doubaoPage.evaluate('document.querySelector("#sites input[value=doubao-web]").click();document.getElementById("start").click()');
+  await waitFor(doubaoPage,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',400);
+  await waitFor(doubaoPage,'!!document.getElementById("sidebarLog")',300);
+  assert.match(await doubaoPage.evaluate('document.querySelector("main > p").textContent'),/^Doubao ·/);
+  assert.deepEqual(pages,[Number.MAX_SAFE_INTEGER,2]);
+  assert.equal(await doubaoPage.evaluate('document.getElementById("found").textContent'),'1');
+  assert.equal(await doubaoPage.evaluate('document.querySelectorAll("#dates a,#exports input").length'),0);
+  const [doubaoHit]=webCli('history','--harness','doubao-web').items;
+  assert.equal(doubaoHit.title,'合成会话');
+  assert.deepEqual(webCli('history','--session',doubaoHit.id).items.map(m=>m.text),['合成提问','答复','没有日期']);
+  assert.equal(webCli('history','--status','--year','2026').annual.clients['doubao-web'].messages,1);
+  await doubaoPage.evaluate('document.getElementById("finish").click()');
+  await send('Target.closeTarget',{targetId:doubaoPage.targetId});
+  console.log('Doubao sidebar scope, overlapping pages, dates, titles and History passed');
+  {
+    const url=doubao+'/chat/'+longId;
+    await chat.call('Page.navigate',{url});
+    await waitFor(chat,'!!document.querySelector("[data-conversation-id]")');
+    const ext=await createPage('chrome-extension://'+id+'/popup.html');
+    await pause(200);
+    await send('Target.activateTarget',{targetId:chat.targetId});
+    await ext.evaluate('import("./popup.js?client=doubao-web").then(()=>true)');
+    await ext.evaluate('document.getElementById("single").click()');
+    await waitFor(ext,'!!document.getElementById("save").download');
+    const single=await download(ext,'doubao-web.capchat');
+    assert.equal(single.data.title,'合成会话');
+    assert.equal(single.imported.imported,1);
+    const source=await ext.evaluate('chrome.tabs.query({url:'+JSON.stringify(url)+'}).then(([tab])=>tab.id)');
+    const batch=await createPage('chrome-extension://'+id+'/batch.html#'+source);
+    await waitFor(batch,'!!document.querySelector("#choices input")');
+    assert.equal(await batch.evaluate('document.querySelectorAll("#choices input").length'),1);
+    await batch.evaluate('document.getElementById("all").click();document.getElementById("read").click()');
+    await waitFor(batch,'!document.getElementById("result").hidden');
+    const result=await download(batch,'chats.capchat');
+    assert.deepEqual(result.data.chats,[single.data]);
+    assert.equal(result.imported.duplicates,1);
+    for(const page of [batch,ext])await send('Target.closeTarget',{targetId:page.targetId});
+    await chat.call('Page.navigate',{url:'about:blank'});
+    console.log('Doubao single preview, batch selection, download and re-import passed');
+  }
   // Count conversation navigations, not just saved batches. Missing
   // revision evidence must read the page even with an unchanged title.
   const detail='https://chatgpt.com/c/annually';
@@ -441,6 +520,7 @@ try{
     };</script>`;
   mock['https://gemini.google.com/app']=`<nav><a href="/app/${marker}">${marker}</a>
     <a href="/u/2/app/other">Other</a><div hidden><a href="/app/no">Hidden</a></div></nav>`;
+  mock[doubao+'/chat/']='<div data-testid="flow_chat_sidebar"><a href="/chat/123">Example</a></div>';
   const diag=await createPage(diagnostic.url);
   await waitFor(diag,'!!document.getElementById("sidebarLog")',320);
   const fileLog=join(root,'capsule-sidebar.json');
@@ -449,7 +529,7 @@ try{
   assert.doesNotMatch(rawLog,/private-unique|https?:|chrome-extension:|[a-f0-9]{32}|[a-p]{32}/);
   const log=JSON.parse(rawLog);
   assert.equal(log.mode,'diagnose');
-  assert.deepEqual(log.sites.map(s=>[s.site,s.found,s.reason]),[['chatgpt',11,'settled'],['gemini',1,'settled']]);
+  assert.deepEqual(log.sites.map(s=>[s.site,s.found,s.reason]),[['chatgpt',11,'settled'],['gemini',1,'settled'],['doubao-web',1,'settled']]);
   assert.ok(log.sites[0].samples.some(point=>point.found===10&&point.recheck));
   assert.ok(log.sites[1].samples.some(point=>point.hidden>0&&point.otherAccount>0));
   assert.equal(navigated,false);
@@ -457,16 +537,16 @@ try{
   assert.equal(await fetch(diagnostic.url).then(()=>false,()=>true),true);
   // A paused diagnostic still closes its read-only ticket before offering
   // the log. No ZIP or archive action can use this receiver.
-  await diag.evaluate('for (const site of ["chatgpt","gemini"]) localStorage.setItem("capsule.retryAfter."+site,String(Date.now()+60000))');
+  await diag.evaluate('for (const site of ["chatgpt","gemini","doubao-web"]) localStorage.setItem("capsule.retryAfter."+site,String(Date.now()+60000))');
   await send('Target.closeTarget',{targetId:diag.targetId});
   const pausedCheck=webCli('recall','diagnose-web').browser;
   const pausedDiag=await createPage(pausedCheck.url);
   await waitFor(pausedDiag,'!!document.getElementById("sidebarLog")');
   const reasons=await pausedDiag.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json()).then(log=>log.sites.map(s=>s.reason))');
-  assert.deepEqual(reasons,['rateLimited','rateLimited']);
+  assert.deepEqual(reasons,['rateLimited','rateLimited','rateLimited']);
   assert.equal(await pausedDiag.evaluate('document.querySelector("#exports")===null'),true);
   assert.equal(await fetch(pausedCheck.url).then(()=>false,()=>true),true);
-  await pausedDiag.evaluate('for (const site of ["chatgpt","gemini"]) localStorage.removeItem("capsule.retryAfter."+site)');
+  await pausedDiag.evaluate('for (const site of ["chatgpt","gemini","doubao-web"]) localStorage.removeItem("capsule.retryAfter."+site)');
   await send('Target.closeTarget',{targetId:pausedDiag.targetId});
   console.log('Sidebar-only diagnostic, late pagination, automatic download and privacy passed');
   await send('Extensions.uninstall',{id:jobId});
@@ -928,6 +1008,9 @@ try{
   cpSync(join(root,'.config','google-chrome','NativeMessagingHosts',host),join(nativeDir,host));
   const auto=await createPage('chrome-extension://'+id+'/auto.html');
   await waitFor(auto,'document.getElementById("sources")?.disabled===false');
+  const selectedSites='Array.from(document.querySelectorAll(".sites input:checked"),e=>e.id)';
+  assert.deepEqual(await auto.evaluate(selectedSites),['chatgpt','gemini','doubao-web']);
+  await auto.evaluate('document.getElementById("doubao-web").click()');
   const ready=await auto.evaluate('chrome.runtime.sendNativeMessage("com.agentcapsule.history",{format:"capsule.browser.ping.v1"}).catch(e=>e.message)');
   assert.deepEqual(ready,{ready:true});
   const base='https://chatgpt.com/c/';
@@ -983,7 +1066,7 @@ try{
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),null);
   assert.ok(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.gemini.import")'));
   console.log('One-click file mode passed');
-  // The remembered shortcut runs only for the clicked site. A reload of
+  // Narrow the default selection to the site with a remembered destination. A reload of
   // the progress tab cannot repeat a collection or a download.
   await chat.call('Page.navigate',{url:base+'first'});
   await waitFor(chat,'document.body?.innerText.includes("automatic first")');
@@ -991,6 +1074,9 @@ try{
   await pause(200);
   await send('Target.activateTarget',{targetId:chat.targetId});
   await shortcut.evaluate('import("./popup.js?quick").then(()=>true)');
+  assert.deepEqual(await shortcut.evaluate(selectedSites),['chatgpt','gemini','doubao-web']);
+  await shortcut.evaluate('document.getElementById("gemini").click(); document.getElementById("doubao-web").click()');
+  assert.deepEqual(await shortcut.evaluate(selectedSites),['chatgpt']);
   assert.equal(await shortcut.evaluate('document.getElementById("destination").value'),'download');
   assert.equal(await shortcut.evaluate('document.getElementById("range").value'),'all');
   assert.equal(await shortcut.evaluate('document.getElementById("manual").hidden'),true);

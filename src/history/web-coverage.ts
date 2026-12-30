@@ -1,9 +1,9 @@
 import type {DatabaseSync} from '../sqlite.ts';
-import {webClients,webFileClients,webHistoryClients,type WebFileClient,type WebHistoryClient} from './clients.ts';
+import {acceptsWebFile,webClients,webFileClients,webHistoryClients,type WebFileClient,type WebHistoryClient} from './clients.ts';
 import {historyMessages} from './web-dates.ts';
 
 export const chineseUI=()=>/^zh(?:-|$)/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
-export const webNames:Record<WebHistoryClient,string>={chatgpt:'ChatGPT',gemini:'Gemini',deepseek:'DeepSeek'};
+export const webNames:Record<WebHistoryClient,string>={chatgpt:'ChatGPT',gemini:'Gemini',deepseek:'DeepSeek','doubao-web':'Doubao'};
 export {webClients};
 export const webZipSources:Record<WebFileClient,string>={
   chatgpt:'https://chatgpt.com/#settings/DataControls',gemini:'https://takeout.google.com/',deepseek:'https://chat.deepseek.com/',
@@ -12,7 +12,8 @@ export function deepseekExportSteps(zh:boolean){
   return zh?'点左下角头像 → 系统设置 → 数据管理。在「导出所有历史对话」一栏点「导出」，稍等片刻，按钮变成「下载」后点它保存 ZIP。已有「下载」按钮时可直接点击。':
     'Click your avatar at the bottom left, then open System Settings → Data Management. Under Export all conversations, click Export. Wait for the button to change to Download, then click it to save the ZIP. If Download is already available, click it directly.';
 }
-export const webSource=(site:WebHistoryClient,chinese=chineseUI())=>webNames[site]+(chinese?'（网页端）':' (Web)');
+export const webName=(site:WebHistoryClient,chinese=chineseUI())=>chinese && site==='doubao-web'?'豆包':webNames[site];
+export const webSource=(site:WebHistoryClient,chinese=chineseUI())=>webName(site,chinese)+(chinese?'（网页端）':' (Web)');
 export type WebCoverage=Partial<Record<WebHistoryClient,{
   sessions:number;messages:number;dated:number;undated:number;partial:number;promptOnly:number;singleTurn:number;
   first:string|null;last:string|null;
@@ -64,7 +65,7 @@ export function webLines(web:WebCoverage){
 
 export function webDateHelp(command:string,web:WebCoverage){
   const chinese=chineseUI();
-  return webClients.filter(site=>web[site]?.undated).map(site=>{
+  return webClients.filter(site=>acceptsWebFile(site) && web[site]?.undated).map(site=>{
     const label=site==='chatgpt'?'ChatGPT':'Gemini';
     const activity=site==='chatgpt'?(chinese?'ChatGPT 数据控制':'ChatGPT Data Controls'):'Google Takeout';
     if(command==='/cap')return chinese?'如需补充日期，可以从 '+activity+' 下载 ZIP 并让我导入。':

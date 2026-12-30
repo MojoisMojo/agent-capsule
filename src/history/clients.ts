@@ -7,15 +7,16 @@ interface Capabilities {
   optIn?:true;
   ssh?:true;
   browser?:true;
+  safari?:true;
   file?:'web'|'transcript';
 }
 
 const machine = {local:'default',ssh:true} as const;
 const desktop = {local:'profile',file:'transcript'} as const;
-const browser = {browser:true,file:'web'} as const;
+const browser = {browser:true,safari:true,file:'web'} as const;
 const clients = {
   pi:machine, dsh:machine, codex:machine, claude:machine, antigravity:machine,
-  chatgpt:browser, gemini:browser, deepseek:{file:'web'},
+  chatgpt:browser, gemini:browser, deepseek:{file:'web'}, 'doubao-web':{browser:true},
   workbuddy:desktop, qwenwork:desktop, dumate:desktop,
   'qoder-cli':{local:'profile',optIn:true}, 'qoder-app':{local:'profile',optIn:true},
   'qoder-cn-cli':{local:'profile',optIn:true}, 'qoder-cn-app':{local:'profile',optIn:true},
@@ -29,6 +30,7 @@ const ids=Object.keys(clients) as Client[];
 export type HistoryClient=Harness|Client;
 export type WebFileClient=Matching<{file:'web'}>;
 export type WebClient=Matching<{browser:true}>;
+export type SafariClient=Matching<{safari:true}>;
 export type WebHistoryClient=WebClient|WebFileClient;
 export type ProfileClient=Matching<{local:'profile'}>;
 type TranscriptClient=Matching<{file:'transcript'}>;
@@ -61,6 +63,9 @@ export function isProfileClient(id:unknown):id is ProfileClient{
 export function isWebClient(id:unknown):id is WebClient{
   return capabilities(id)?.browser===true;
 }
+export function isSafariClient(id:unknown):id is SafariClient{
+  return capabilities(id)?.safari===true;
+}
 // A stored web session can come from either acquisition method.
 export function isWebHistoryClient(id:unknown):id is WebHistoryClient{
   return isWebClient(id) || acceptsWebFile(id);
@@ -75,6 +80,7 @@ export const historyReaders=ids.filter(isReader);
 export const desktopReaders=ids.filter(isProfileClient).filter(id=>!isOptInProfile(id));
 export const localReaders=[...historyReaders,...desktopReaders];
 export const webClients=ids.filter(isWebClient);
+export const defaultWebClients=webClients;
 export const webFileClients=ids.filter(acceptsWebFile);
 export const webHistoryClients=ids.filter(isWebHistoryClient);
 

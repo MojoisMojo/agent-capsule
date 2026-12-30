@@ -2,9 +2,10 @@
 // can recheck the same document without sending any page text to Capsule.
 export function installLimitCheck() {
   globalThis.capsuleSiteLimit = () => {
-    if (!["https://chatgpt.com","https://gemini.google.com"].includes(location.origin)) return;
+    if (!["https://chatgpt.com","https://gemini.google.com","https://www.doubao.com"].includes(location.origin)) return;
     const blocked = {error:"rateLimited"};
-    const content = 'nav,aside,[role="navigation"],[data-testid="history-sidebar"],' +
+    const content = '[data-testid="union_message"],[data-testid="flow_chat_sidebar"],.flow-markdown-body,' +
+      'nav,aside,[role="navigation"],[data-testid="history-sidebar"],' +
       'pre,code,form,[contenteditable="true"],[data-message-author-role="user"],[data-turn="user"],' +
       '[data-user-message-bubble],.user-message-bubble-color,.markdown,' +
       '[data-markdown-text-style="assistant-message"],user-query,model-response,message-content';

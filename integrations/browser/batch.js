@@ -1,7 +1,7 @@
-import {captureChat, readChat, listChats} from "./capture.js";
+import {probeChat, readChat, listChats} from "./capture.js";
 import {guarded, cooldown, limitNotice} from "./limits.js";
 import {sitePace, pacedRead, waitUntil} from "./pacing.js";
-import {t} from "./controls.js";
+import {services,t} from "./controls.js";
 
 const field = id => document.getElementById(id);
 const sourceId = Number(location.hash.slice(1));
@@ -52,7 +52,7 @@ async function readSelection(item) {
         return;
       }
       if (state.status !== "complete") continue;
-      const data = await guarded(tab.id, captureChat, [item.url]);
+      const data = await probeChat(tab.id, item.url);
       if (data?.error === "rateLimited") return data;
       if (!data || data.error === "page" || data.error === "size") return;
       if (data.error) { previous = undefined; continue; }
@@ -171,6 +171,10 @@ async function collect(site, client, chosen) {
       }
       if (stopped) break;
       if (data?.error === "rateLimited") { notice = limitNotice(client,data,t); break; }
+      if (data?.issue === "login" || data?.issue === "denied") {
+        notice = t("Check sign-in or verification before retrying.", "请检查登录状态或网站验证提示后重试。");
+        break;
+      }
       if (!data?.messages) { skipped++; continue; }
       if (item.title) data.title = item.title;
       const size = new Blob([JSON.stringify(data)]).size;
@@ -200,12 +204,16 @@ async function collect(site, client, chosen) {
 }
 
 async function choose() {
-  const client = (await chrome.tabs.get(sourceId)).url.startsWith("https://chatgpt.com/") ? "chatgpt" : "gemini";
+  const {url} = await chrome.tabs.get(sourceId);
+  const service = services.find(s => url?.startsWith(s.site + "/"));
+  if (!service) return status("Open a supported chat first.");
+  const client = service.id;
   const result = cooldown(client) || await guarded(sourceId, listChats);
   if (result?.error === "rateLimited") return status(limitNotice(client,result,t));
+  if (result?.site !== service.site) return status("The selected tab has changed.");
   const {site, items} = result;
   if (!items.length) return status("No chats found. Open a saved chat and expand the sidebar first.");
-  field("title").textContent = site.includes("chatgpt") ? "Choose ChatGPT chats" : "Choose Gemini chats";
+  field("title").textContent = "Choose " + service.name + " chats";
   const all = field("all");
   for (const [i, item] of items.entries()) {
     const label = document.createElement("label");

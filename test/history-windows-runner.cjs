@@ -43,6 +43,10 @@ async function checkStandby({browser,browserError},home){
     .replace(/./g,c=>String.fromCharCode(97+parseInt(c,16)));
   const {secret}=JSON.parse(readFileSync(join(dir,'requests',url.pathname.slice(1)+'.json'),'utf8'));
   const post=path=>fetch(new URL(path,url),{method:'POST',headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
+  assert.equal((await post('/claim')).status,409);
+  const selection=await fetch(url.href+'/select',{method:'POST',
+    headers:{origin:url.origin,'sec-fetch-site':'same-origin','x-capsule-sites':browser.sites.join(',')}});
+  assert.equal(selection.status,204);
   assert.equal((await post('/claim')).status,200);
   try{
     // A live receiver must not pin the data directory as its working directory.

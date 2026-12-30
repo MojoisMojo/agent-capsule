@@ -56,7 +56,7 @@ cap history --session SESSION_ID
 
 **按月浏览**　`cap history --since 2026-03-01 --until 2026-04-01` 列出 3 月有消息的会话，按 UTC 计算，不含 4 月 1 日和无日期的消息。每条结果显示可用的会话标题和当月消息预览。加 `--json` 后，用 `nextOffset` 的值作为下一页的 `--offset`，直到返回 `null`。各页的会话条数相加就是总数，单条结果里的 `count` 表示当月消息数。
 
-**汇总范围**　默认扫描本机的 Codex、Claude Code、Pi、DSH、Antigravity，以及 WorkBuddy、千问办公和百度搭子个人版。跳过未安装的客户端，办公助手默认收录所有本机账号。桌面环境下，结果还会附上一个 5 分钟内有效的[网页收集链接](#导入网页聊天)。想加上 ChatGPT 或 Gemini 再点开，浏览器不会自行弹出。
+**汇总范围**　默认扫描本机的 Codex、Claude Code、Pi、DSH、Antigravity，以及 WorkBuddy、千问办公和百度搭子个人版。跳过未安装的客户端，办公助手默认收录所有本机账号。桌面环境下，结果还会附上一个 5 分钟内有效的[网页收集链接](#导入网页聊天)。链接默认选中 ChatGPT、Gemini 和豆包。点开后才会启动网页收集。
 
 ### 办公助手
 
@@ -161,7 +161,7 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 ## 导入网页聊天
 
-**在 Agent 里**，点开本机汇总结果里的链接，也可以说「用 cap 收集 ChatGPT 和 Gemini 的网页聊天」。只在 Mac 的 Safari 登录时，可以说「用 Safari，只收 Gemini 网页端近一年的聊天」。已有官方 ZIP 的话，直接告诉 Agent 文件位置，请它导入，无需解压。
+**在 Agent 里**，点开本机汇总结果里的链接，也可以说「用 cap 收集 ChatGPT、Gemini 和豆包的网页聊天」。只在 Mac 的 Safari 登录时，可以说「用 Safari，只收 Gemini 网页端近一年的聊天」。已有官方 ZIP 的话，直接告诉 Agent 文件位置，请它导入，无需解压。
 
 **DeepSeek 网页版**
 
@@ -171,18 +171,23 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 在终端运行 `cap recall import "deepseek.zip" --harness deepseek`，文件名换成实际路径。已解压时可直接导入 `chat_sessions` 目录或旧版 `conversations.json`。用 `cap history --harness deepseek` 查看网页记录，`dsh` 对应本机 DeepSeek Harness。
 
-**在终端里**，用 `cap recall --harness chatgpt,gemini` 主动打开浏览器，或运行 `cap recall` 选择网站和时间范围。已有 ZIP 时，在下载目录运行 `cap recall import "export.zip"`，把文件名换成自己的。
+**在终端里**，用 `cap recall --harness chatgpt,gemini,doubao-web` 主动打开浏览器，或运行 `cap recall` 选择网站和时间范围。已有 ZIP 时，在下载目录运行 `cap recall import "export.zip"`，把文件名换成自己的。
 
 ### 从浏览器收集
 
 | 想收集的内容 | 命令 |
 | --- | --- |
-| 两个网站，使用浏览器扩展 | `cap recall --harness chatgpt,gemini` |
+| ChatGPT、Gemini 和豆包，使用浏览器扩展 | `cap recall --harness chatgpt,gemini,doubao-web` |
+| 豆包网页版，使用浏览器扩展（试用） | `cap recall --harness doubao-web` |
 | 仅 ChatGPT 近一年，使用浏览器扩展 | `cap recall --harness chatgpt --web-range year` |
-| 两个网站，使用 Mac 上的 Safari | `cap recall --safari` |
+| ChatGPT 和 Gemini，使用 Mac 上的 Safari | `cap recall --safari` |
 | 仅 Gemini 近一年，使用 Safari | `cap recall --safari --harness gemini --web-range year` |
 
 两种方式都支持 `--web-range`。默认 `since` 首次收集侧栏可见的全部会话，以后只保存新增或变化的内容。`year` 只收过去 12 个月有日期的消息，`all` 重新读取全部可见会话。扩展和 Safari 各自记录进度，写入同一份 History。
+
+扩展、来源菜单直接回车和 `cap recall --harness all` 默认选中 ChatGPT、Gemini 和豆包。只想收集**豆包网页版**时，单独选择 `doubao-web`。豆包工作和 CLI 文件继续用 `doubao` 导入。
+
+收集完成后，用 `cap history --harness doubao-web` 检索。
 
 #### Chrome、Chromium、Edge 和 Brave
 
@@ -199,7 +204,9 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
      - macOS 按 Cmd + Shift + G，粘贴后按回车，确认选择 `extension` 文件夹。
      - Linux 桌面按 Ctrl + L，粘贴后按回车，确认选择 `extension` 文件夹。
 
-安装后引导页会自动继续。授权访问所选网站，按提示登录。保持收集页和工作窗口打开，直到浏览器显示结果。
+从本机汇总链接进入时，回到引导页，勾选要收集的网站，点「开始收集」。如果已在命令里指定网站，安装后会自动继续。授权访问所选网站，按提示登录。保持收集页和工作窗口打开，直到浏览器显示结果。
+
+使用官方 ZIP 时，无需安装扩展。在「导入官方 ZIP」里点网站名称，按提示导出。回到刚才的对话，把 ZIP 交给 Agent。Agent 在这台电脑上时，发本机路径即可，也可以直接附上原始 ZIP，无需解压。
 
 扩展在后台分批写入 History。本机正忙或暂时没收到回执时，扩展会继续读其他会话并自动重试。某条会话格式异常时，其余会话仍可入库。网站要求暂停时，扩展先处理其他网站。轮到该网站时若还需等待超过 15 秒，页面会提示下次可收集的时间。
 
@@ -218,7 +225,7 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 #### 核对结果与迁移
 
-浏览器会保留 ChatGPT 和 Gemini 侧栏可见的会话标题。ChatGPT 官方导出也可以提供标题。Gemini Takeout 按活动记录提问，无法还原原会话名。旧记录缺少标题时，可以用新版扩展或 Safari 重新收集。
+浏览器会保留 ChatGPT、Gemini 和豆包侧栏可见的会话标题。ChatGPT 官方导出也可以提供标题。Gemini Takeout 按活动记录提问，无法还原原会话名。旧记录缺少标题时，可以用新版扩展或 Safari 重新收集。
 
 用 `cap history --status` 查看每个网站的消息数和日期覆盖情况。等收集完成后，用 `cap recall export --harness chatgpt,gemini -o web.hcapsule` 导出两个网站的历史，包括此前收录的记录。文件未加密，请私下传输。
 

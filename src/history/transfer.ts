@@ -23,7 +23,7 @@ import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeSource} from './office/local.ts';
 import {officeArchive} from './office/archive.ts';
-import {type WebFileClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
+import {type WebHistoryClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -226,11 +226,12 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
   });
 }
 
-export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient,
+export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=capsuleHome(),expected?:WebClient|readonly WebClient[],
   window?:{from:number;to:number;first:string;last:string}){
   return importSessions(home,keepBoth,async add=>{
+    const allowed=typeof expected==='string'?[expected]:expected;
     for(const session of browserChats(bytes)){
-      if(expected && session.harness!==expected)throw new Error('Choose a preview for the selected service only.');
+      if(allowed && !allowed.some(id=>session.harness===id))throw new Error('Choose a preview for the selected service only.');
       if(window && session.messages.some(({time})=>typeof time!=='string' || (time.length===10 ?
         time<window.first || time>window.last : Date.parse(time)<window.from || Date.parse(time)>window.to)))
         throw new Error('Web message outside the selected date range.');
@@ -239,8 +240,11 @@ export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=ca
   });
 }
 
-export async function importHistory(file:string,keepBoth=false,home=capsuleHome(),expected?:WebFileClient){
+export async function importHistory(file:string,keepBoth=false,home=capsuleHome(),expected?:WebHistoryClient){
   const state=lstatSync(file);
+  if(/\.capchat$/i.test(file) && state.isFile() && (!expected || isWebClient(expected)))
+    return importBrowserChats(readObservation(file,previewLimit),keepBoth,home,expected);
+  if(expected && !acceptsWebFile(expected))throw new Error('Choose a .capchat preview for this client.');
   if(/\.zip$/i.test(file) && state.isFile()){
     const {readWebZip}=await import('./web-zip.ts');
     return importSessions(home,keepBoth,add=>readWebZip(file,add,expected));
@@ -249,8 +253,6 @@ export async function importHistory(file:string,keepBoth=false,home=capsuleHome(
     const {readTakeout}=await import('./takeout.ts');
     return importSessions(home,keepBoth,async add=>readTakeout(file,session=>add('import:gemini',session)));
   }
-  if(/\.capchat$/i.test(file) && state.isFile() && expected!=='deepseek')
-    return importBrowserChats(readObservation(file,previewLimit),keepBoth,home,expected);
   if(state.isDirectory() || /\.json$/i.test(file))
     return importSessions(home,keepBoth,add=>readWebFiles(file,add,expected));
   if(expected==='deepseek')throw new Error('Choose the DeepSeek web ZIP, conversations.json or chat_sessions folder.');
@@ -295,10 +297,10 @@ export async function transferHistory(args:string[],values:Record<string,unknown
           for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
         });
       }
-      if(client!==undefined && !acceptsWebFile(client))throw new Error('Choose a supported file import client.');
+      if(client!==undefined && !isWebHistoryClient(client))throw new Error('Choose a supported file import client.');
       return importHistory(resolve(cwd,file),keepBoth,undefined,client);
     }
-    if(action==='agentsview' && args.length===3 && isWebClient(file) && args[2] && allowed('on-conflict')){
+    if(action==='agentsview' && args.length===3 && (file==='chatgpt'||file==='gemini') && args[2] && allowed('on-conflict')){
       const path=resolve(cwd,args[2]);
       return importSessions(capsuleHome(),keepBoth,async add=>
         readAgentsView(path,file,session=>add('import:agentsview',session)));

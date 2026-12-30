@@ -39,7 +39,7 @@ import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
 import {chineseUI,webClients,webZipSources} from './history/web-coverage.ts';
 import {collectionSelection} from './history/harness-scope.ts';
-import {historyReaders,localReaders} from './history/clients.ts';
+import {defaultWebClients,isSafariClient,historyReaders,localReaders} from './history/clients.ts';
 import {browserPlan,startBrowser} from './history/browser-recall.ts';
 import {isHistoryBusy} from './history/browser-failure.ts';
 import {browserDirectory,desktopAvailable,launchBrowser,isWebRange} from './history/browser-launch.ts';
@@ -157,7 +157,7 @@ try {
   if(command==='recall'){
     if(argument==='diagnose-web'){
       if(positionals.length!==2)throw new CliUsageError('Usage: cap recall diagnose-web [--json]');
-      const browser=await launchBrowser(webClients,'diagnose');
+      const browser=await launchBrowser(defaultWebClients,'diagnose');
       await printOutput(values.json?JSON.stringify({browser}):[
         chineseUI()?'正在检查网页侧栏。浏览器会下载诊断日志，不会打开会话或写入历史。':
           'Checking web sidebars. The browser will download a log without opening chats or writing to History.',
@@ -191,7 +191,8 @@ try {
         tokens.filter(t=>t.kind==='option' && t.name==='web-range').length!==1))
       throw new CliUsageError('Choose one --web-range since, year or all.');
     if(values.safari){
-      if(explicit?.native.length || explicit?.office.clients.length || tokens.filter(t=>t.kind==='option' && t.name==='safari').length!==1)
+      const safari=(explicit?.web??webClients).filter(isSafariClient);
+      if(explicit?.native.length || explicit?.office.clients.length || explicit && safari.length!==explicit.web.length || tokens.filter(t=>t.kind==='option' && t.name==='safari').length!==1)
         throw new CliUsageError('Use cap recall --safari [--harness chatgpt,gemini] [--web-range since|year|all].');
       if(process.platform!=='darwin' || !desktopAvailable())
         throw new CliUsageError(chineseUI()?'请在 Mac 桌面上的终端运行 --safari。':'Run --safari in a desktop terminal on the Mac.');
@@ -199,7 +200,7 @@ try {
       const stop=()=>controller.abort(new Cancelled());
       process.once('SIGINT',stop);
       process.once('SIGTERM',stop);
-      const result=await collectSafari(explicit?.web??webClients,requested??'since',{
+      const result=await collectSafari(safari,requested??'since',{
         signal:controller.signal,notify:text=>{if(!values.json)process.stderr.write(text+'\n');},
       }).finally(()=>{
         process.off('SIGINT',stop);
