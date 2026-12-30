@@ -24,7 +24,7 @@
 
 只要 Agent 能在本机运行 cap，就可以在当前对话里[汇总和回查聊天](#日常汇总与回查)，也可以请它写年终信。读写这个客户端自己的会话需要[原生支持](MIGRATION-MATRIX.md)。
 
-如果客户端支持 Skill，可以让 Agent 安装[通用 Skill](../skills/agent-capsule/SKILL.md)，也可以下载原文件，按客户端说明手动导入。如果客户端从目录加载技能，在指定的技能目录下新建 `agent-capsule` 文件夹，放入 `SKILL.md`，保留已有的自定义文件。
+客户端支持 Skill 时，可以让 Agent 安装[通用 Skill](../skills/agent-capsule)。手动导入时，把 [SKILL.md](../skills/agent-capsule/SKILL.md) 和 [recall/README.md](../skills/agent-capsule/recall/README.md) 按原目录结构放在 `agent-capsule/` 下，用客户端的导入功能安装，或复制到它指定的技能目录。只支持单文件导入时，选 `SKILL.md` 即可。已有旧版时，按客户端的更新步骤操作，保留自定义文件。
 
 按需重新加载，在新对话的技能列表中确认 `agent-capsule`，再问「帮我查一下本机的 Agent Capsule 版本」验证它能调用 cap。
 

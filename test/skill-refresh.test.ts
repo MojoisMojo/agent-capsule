@@ -28,7 +28,8 @@ function fixture(){
   const setup=(...flags:string[])=>JSON.parse(run(process.execPath,['lib/cli.js','setup',...flags,'--json']).stdout);
   const upgrade=(extra={},cwd=pkg)=>run('sh',['-c',manifest.scripts.postinstall],{npm_config_global:'true',...extra},cwd);
   const update=(marker:string)=>{
-    for(const id of ['codex','claude','antigravity'])for(const name of ['SKILL.md','recall/README.md'])appendFileSync(join(pkg,'skills',id,name),'\n'+marker+'\n');
+    for(const id of ['agent-capsule','codex','claude','antigravity'])appendFileSync(join(pkg,'skills',id,'SKILL.md'),'\n'+marker+'\n');
+    appendFileSync(join(pkg,'skills','agent-capsule','recall','README.md'),'\n'+marker+'\n');
   };
   return {state,home,codex,claude,copy,run,setup,upgrade,update};
 }

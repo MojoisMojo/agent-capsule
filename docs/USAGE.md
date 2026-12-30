@@ -24,7 +24,7 @@ No past conversations yet? [Try a sample](#try-a-sample). To check for updates, 
 
 Any agent that can run cap locally can [collect and search chats](#find-past-chats) or write a year-end letter in the current conversation. Reading or restoring that app’s own sessions requires [native support](MIGRATION-MATRIX.md).
 
-If your client supports skills, ask your agent to install the [generic skill](../skills/agent-capsule/SKILL.md). For manual setup, download the raw file and follow your client’s import instructions. If it uses folders, save it as `agent-capsule/SKILL.md` in the documented skills directory, keeping any custom files intact.
+If your client supports skills, ask your agent to install the [generic skill folder](../skills/agent-capsule). To import it yourself, keep [SKILL.md](../skills/agent-capsule/SKILL.md) and [recall/README.md](../skills/agent-capsule/recall/README.md) together under `agent-capsule/`. Use your client’s import tool or its documented skills directory. For a single-file importer, choose `SKILL.md`. To upgrade an older copy, use your client’s update option and keep any custom files.
 
 Reload if needed. In a new conversation, check that the client lists `agent-capsule`, then ask “Which version of Agent Capsule is installed on this computer?” to verify command access.
 

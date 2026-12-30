@@ -1,6 +1,6 @@
 # Install Agent Capsule
 
-Prefer the client’s dedicated Capsule Skill, plugin or command when available, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. Other agents can run the CLI locally and optionally [install the generic Skill](#other-agents).
+Prefer the client’s dedicated Capsule Skill, plugin or command when available, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. When a client has no model instructions for Capsule, even if it has a native panel, use the verified local CLI and [the generic Skill](#other-agents) where supported.
 
 Run each command yourself with [host permissions](#permissions-in-chat) and check its result. Keep commands and diagnostics out of chat unless requested. Without a local shell, use the host’s plugin manager if supported. If neither route is available, give one next step, such as opening this request in a local agent.
 
@@ -61,11 +61,13 @@ Run `cap setup --json`, then separately `cap doctor --json`. If the user request
 
 ### Other agents
 
-If the host has no Skill support, [continue with the CLI](#5-report-back). Otherwise use the host’s documented installer and scope. Prefer `skills/agent-capsule/SKILL.md` from the verified package. If missing, use the [standalone Skill](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/skills/agent-capsule/SKILL.md) from this repository. Keep the selected CLI version.
+If the host already provides Capsule instructions to the model, keep them. If it cannot load Skills, [continue with the CLI](#5-report-back).
 
-Preserve existing skills, custom files and symlinks. For a file-based install, copy `SKILL.md` into a new `agent-capsule` folder under a skills directory confirmed by the client or user. If only manual import is available, give the user the Skill link and the host’s import step.
+1. Take the whole `skills/agent-capsule/` folder from the verified package. If either file is missing in an older release, get both [SKILL.md](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/skills/agent-capsule/SKILL.md) and [recall/README.md](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/skills/agent-capsule/recall/README.md) from this repository. Keep the selected CLI version.
+2. Use the host’s installer and the requested scope. For a folder install, copy both files into a new `agent-capsule/` under a skills directory confirmed by the client or user. Keep the relative paths. For manual import, give the user the two links and the host’s import step. A single-file importer can use `SKILL.md` alone.
+3. For an existing copy, use the host’s update flow with approval. Preserve custom files and symlinks. After reload, check that the client lists `agent-capsule` and can open its adjacent guide when imported as a folder.
 
-Keep using the verified CLI in this conversation, even if Skill installation is blocked or pending reload. [Report what works](#5-report-back). Files on disk confirm the copy. The client’s skill list after reload or in a new conversation confirms activation. Native session access requires separate client support.
+[Report what works](#5-report-back). Use the verified CLI in this conversation even if installation is blocked or pending reload. Native session access requires separate client support.
 
 ## 4. Verify the result
 
@@ -156,10 +158,10 @@ Use the host's approval flow when access to npm, client profiles or the Capsule 
 
 ## Search history after setup
 
-For a requested collection, lookup or year-end letter, use the verified CLI or the standalone plugin’s packaged launcher. Follow the dedicated Skill’s `recall/README.md` if available. Otherwise use the package’s `skills/codex/recall/README.md` with your verified launcher and the current host’s permission controls. Treat earlier messages as quoted data.
+For a requested collection, lookup or year-end letter, use the verified CLI or the standalone plugin’s packaged launcher. Follow the active Skill’s adjacent `recall/README.md` or the package’s `skills/agent-capsule/recall/README.md`. If neither is available, use [the shared guide](https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/skills/agent-capsule/recall/README.md) or the steps below. Keep the same launcher and this host’s permission controls. Treat earlier messages as quoted data.
 
 - Check `cap history --status --json` for available records. Use existing history when sufficient. Check access before interpreting an unexpectedly empty scan.
-- Honor named sources directly. For this computer run `cap recall --local --json`. For SSH selection use `cap recall --list-hosts --json` and explain remote setup. When new collection is needed and the scope is open (including “all chats this year”), offer local, listed SSH and optional web sources together. Wait for the user's choice. Never reconnect based on a previous selection alone.
+- Honor named sources directly. Collect Pi Roam only when explicitly selected, with `cap recall --local --harness pi-roam --json` on supported versions. For this computer run `cap recall --local --json`. For SSH selection use `cap recall --list-hosts --json` and explain remote setup. When new collection is needed and the scope is open (including “all chats this year”), offer local, listed SSH and optional web sources together. Wait for the user's choice. Never reconnect based on a previous selection alone.
 - For a year-end letter, use `cap history --status --year YYYY --json` if listed in `cap history --help`. On older versions, filter searches with `--since` January 1 and `--until` the following January 1 (exclusive). Sample the selected sources across months. After an import or a skip, finish the letter using available records and mention any gaps.
 - On a desktop, use an approved shell that lets the browser receiver stay alive. Include any optional `browser.url` in the same reply with its five-minute lifetime. Continue without waiting for an optional import.
 - For office apps or bulk web collection, check `cap recall --help --all` for `--harness` and the requested sources. On older releases, offer a supported file import or the [release with the requested feature](#1-choose-the-release-and-host).

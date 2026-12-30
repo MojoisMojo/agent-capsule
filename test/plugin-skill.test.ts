@@ -3,26 +3,43 @@ import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {capsuleSkill,pluginHint,pluginLauncher} from '../integrations/plugin-skill.ts';
+import {capsuleSkill,dshPluginHint,pluginHint,pluginLauncher} from '../integrations/plugin-skill.ts';
+
+const command=pluginLauncher(process.execPath,resolve(import.meta.dir,'../lib/cli.js'),!!process.versions.electron);
+
+test('Pi and DSH use the public Recall guide with the plugin launcher and host permissions',()=>{
+  const path=resolve(import.meta.dir,'../skills/agent-capsule/recall/README.md');
+  const guide=readFileSync(path,'utf8');
+  const skill=capsuleSkill();
+  expect(skill.invocation).toEqual({modelInvocable:true,userInvocable:false});
+  expect(skill.description).toContain('按月查会话数和标题');
+  expect(pluginHint).toContain('monthly chat counts and titles');
+  for(const hint of [pluginHint,dshPluginHint]){
+    expect(hint).toContain(JSON.stringify(path));
+    expect(hint).toContain('Replace the leading `cap`');
+  }
+  expect(pluginHint).not.toMatch(/sandbox_permissions|ask_user_question/);
+  for(const instructions of [dshPluginHint,skill.content]){
+    expect(instructions).toContain('sandbox_permissions');
+    expect(instructions).toContain('ask_user_question');
+    expect(instructions).toContain('multi_select: true');
+  }
+  expect(skill.content).toContain(guide.replaceAll('`cap ',()=>'`'+command+' '));
+  expect(skill.content).toContain('`'+command+' history --status --json`');
+  for(const instructions of [pluginHint,dshPluginHint,skill.content]){
+    expect(instructions).toContain('via `'+command+'`');
+    expect(instructions).not.toContain('~/.capsule/bin/cap');
+    expect(instructions).toContain('save or move');
+    expect(instructions).toContain('browser.url');
+    expect(instructions).toContain('outside the workspace sandbox');
+    expect(instructions).not.toMatch(/ask the user to run|\/cap (save|move|recall)/i);
+    expect(instructions).not.toContain('--allow-active-caller-turn');
+  }
+});
 
 test('a standalone plugin can check, choose and search with its own CLI and no global cap',()=>{
   const home=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'plugin-guide-'));
   try{
-    const skill=capsuleSkill();
-    expect(skill.description).toContain('按月查会话数和标题');
-    expect(pluginHint).toContain('monthly chat counts and titles');
-    const command=pluginHint.match(/via `([^`]+)`/)?.[1];
-    if(!command)throw new Error('Missing plugin launcher');
-    const guide=readFileSync(resolve(import.meta.dir,'../skills/codex/recall/README.md'),'utf8');
-    expect(skill.content).toContain(guide.replaceAll('~/.capsule/bin/cap',()=>command));
-    for(const instructions of [pluginHint,skill.content]){
-      expect(instructions).toContain(command);
-      expect(instructions).toContain('save or move');
-      expect(instructions).toContain('browser.url');
-      expect(instructions).toContain('outside the workspace sandbox');
-      expect(instructions).not.toMatch(/ask the user to run|\/cap (save|move|recall)/i);
-      expect(instructions).not.toContain('--allow-active-caller-turn');
-    }
     const sh=Bun.which('sh')!;
     const run=(args:string)=>{
       const result=spawnSync(sh,['-c',command+' '+args+' --json'],{

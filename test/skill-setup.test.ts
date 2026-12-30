@@ -246,7 +246,7 @@ test('setup binds both chat hosts and Codex aliases to an executable even on a G
       expect(guide).toContain('--source local');
       expect(guide).toContain('searchable: true');
       expect(guide).toContain(call+' history --json');
-      expect(guide).toContain(call+' history --session <id> --json');
+      expect(guide).toContain(call+' history --session ID --json');
       expect(readFileSync(file,'utf8')).not.toContain(call+' recall --json');
     }
     expect(codex).toContain('Launcher: `'+call+'`');

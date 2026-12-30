@@ -61,8 +61,9 @@ export async function chatPiCases(root: string, host: PiHost, notifications: Not
   plan(['text']);
   await host.session.prompt('用 cap 帮我汇总所有机器上的聊天记录，如果机器太多让我选择并确认。');
   const first=JSON.stringify(payloads.at(-1));
-  assert(first.includes('lib/cli.js') && first.includes('recall/README.md'));
-  assert(!first.includes('sandbox_permissions'));
+  assert(first.includes('lib/cli.js'));
+  assert.equal(first.match(/skills\/agent-capsule\/recall\/README\.md/g)?.length,1);
+  assert(!first.includes('sandbox_permissions') && !first.includes('ask_user_question'));
   assert(first.includes('MARKER-ORCHID'));
   assert(!first.includes('Review the paper'));
   assert(!existsSync(join(process.env.CAPSULE_HOME!,'history')));

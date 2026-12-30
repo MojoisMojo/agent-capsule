@@ -8,7 +8,7 @@ export const claudeIntegration={
     const skill=claudeSkill(launcher);
     const command=skill.replace(/^name: capsule$/m,'name: cap')
       .replace('(recall/README.md)','(../skills/capsule/recall/README.md)')+'\nRequest from this chat:\n\n$ARGUMENTS\n';
-    return [...withRecall(state,['skills','capsule'],skill,'claude',launcher),
+    return [...withRecall(state,['skills','capsule'],skill,launcher),
       {root:state,parts:['commands','cap.md'],text:command}];
   },
 } as const satisfies SkillIntegration;

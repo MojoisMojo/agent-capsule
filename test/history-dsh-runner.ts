@@ -45,7 +45,8 @@ try{
   const other=await create('history-second');
   const b=await prompt(other);
   assert.equal(adapter.requests.length,2);
-  assert(b.includes('lib/cli.js') && b.includes('recall/README.md'));
+  const guide='skills/agent-capsule/recall/README.md';
+  assert(b.includes('lib/cli.js') && b.includes(guide));
   assert(!b.includes(dir));
   assert(a.includes(dir));assert(!a.includes('HIDDEN_DETAIL'));
   assert(a.includes('lookup'));
@@ -64,8 +65,9 @@ try{
   provideWorkingDirectoryFixture(ctx,project);
   await ctx.plugin((await source('packages/skill/skill/src/index.ts')).default);
   const waiting=await prompt(await create('registry-only'));
-  assert(waiting.includes('recall/README.md') && !waiting.includes('available_skills'));
+  assert(waiting.includes(guide) && !waiting.includes('available_skills'));
   await ctx.plugin(await source('packages/skill/tool-skill/src/index.ts'));
+  assert.deepEqual((await ctx.skills.list()).map((item:{name:string})=>item.name),['capsule']);
   const skill=await ctx.skills.get('capsule');
   assert.equal(skill?.invocation.modelInvocable,true);
   assert.equal(skill.invocation.userInvocable,false);
@@ -80,6 +82,7 @@ try{
   assert(loaded.includes('skill_content') && loaded.includes('recall --list-hosts --json'));
   // The model must get the same one-shot approval rule with either loader.
   for(const instructions of [b,waiting,loaded]){
+    assert(instructions.includes('ask_user_question') && instructions.includes('multi_select: true'));
     assert(instructions.includes('sandbox_permissions') && instructions.includes('justification'));
     assert(instructions.includes('ENOENT on mkdir'));
     assert(instructions.includes('exact same command') && instructions.includes('--list-id'));
