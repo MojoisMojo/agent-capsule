@@ -1,7 +1,7 @@
 import {launch} from './browser-opener.ts';
 import {dirname} from 'node:path';
-import {chineseUI,deepseekExportSteps,webSource,webZipSources} from './web-coverage.ts';
-import {acceptsWebFile,isSafariClient,type WebClient} from './clients.ts';
+import {chineseUI,deepseekExportSteps,webName,webSource,webZipSources} from './web-coverage.ts';
+import {defaultWebClients,isSafariClient,type WebClient} from './clients.ts';
 
 // Reveal only the prepared folder. The browser never supplies a command or path.
 export function revealExtension(directory:string){
@@ -10,22 +10,49 @@ export function revealExtension(directory:string){
   return launch([exe,...args]);
 }
 
-export function installationGuide(directory:string,origin:string,job:string,sites:WebClient[],expires:number,platform=process.platform,mode?:'diagnose'|'standby'|'year'|'all'){
+function zipGuide(zh:boolean){
+  const t=(en:string,cn:string)=>zh?cn:en;
+  const steps={
+    deepseek:deepseekExportSteps(zh),
+    chatgpt:t('Open Settings → Data Controls → Export Data. Confirm, then use the download link in your email.',
+      '进入「设置」→「数据控制」→「导出数据」。确认后，从邮件里的链接下载 ZIP。'),
+    gemini:t('In Google Takeout, deselect all, then select My Activity → Gemini Apps. Create an export and download the ZIP. It may contain only your prompts.',
+      '在 Google Takeout 取消全选，再选「我的活动」→「Gemini 应用」。创建导出并下载 ZIP。部分记录可能只有提问。'),
+  };
+  return `<aside id="exports" aria-labelledby="zipTitle">
+<h2 id="zipTitle">${t('Import an official ZIP','导入官方 ZIP')}</h2>
+<p class="intro">${t('No extension needed. Choose a site to export your chats. ZIP imports keep all available dates.',
+  '无需安装扩展。点网站名称前往官方导出页面，导入时保留 ZIP 中各个年份的记录。')}</p>
+${(['deepseek','chatgpt','gemini'] as const).map(site=>`<div class="source">
+<a href="${webZipSources[site]}" target="_blank" rel="noopener noreferrer">${webName(site,zh)} <span aria-hidden="true">↗</span></a>
+<p>${steps[site]}</p></div>`).join('')}
+<div class="return">
+<strong>${t('After downloading, give the ZIP to your agent','下载完成后，把 ZIP 交给 Agent')}</strong>
+<p>${t('Return to your chat. If the agent is on this computer, send the local ZIP path. You can also attach the original ZIP without unzipping it.',
+  '回到刚才的对话。如果 Agent 在这台电脑上，发 ZIP 的本机路径即可。也可以直接附上原始 ZIP，无需解压。')}</p>
+</div>
+</aside>`;
+}
+
+export function installationGuide(directory:string,origin:string,job:string,sites:WebClient[],expires:number,platform=process.platform,
+  {diagnose=false,standby:picker=false,range}:{diagnose?:boolean;standby?:boolean;range?:'year'|'all'}={}){
   const path=directory.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const zh=chineseUI(),t=(en:string,cn:string)=>zh?cn:en;
   const language=zh?'zh':'en';
   const mac=platform==='darwin',safari=sites.filter(isSafariClient);
-  // Optional links are part of a machine scan receipt. Keep that flow in
-  // chat, and preserve the exact CLI selection for explicit web requests.
+  const time=range==='year'?t('Past year · Dated messages only','近一年 · 只保存有日期的消息'):
+    range==='all'?t('All visible chats','全部可见会话'):
+    t('Since last collection · All on first run','上次收集后 · 首次收集全部');
+  const choices=picker?`<fieldset id="sites">
+<legend>${t('Choose websites','选择网站')}</legend>
+${sites.map(site=>`<label><input type="checkbox" name="site" value="${site}"${defaultWebClients.includes(site)?' checked':''}>${webName(site,zh)}</label>`).join('')}
+</fieldset>`:'';
   let alternatives='';
-  if(mode==='standby'){
-    if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Ask your agent to collect these sites in Safari on this Mac.',
-      '只在 Safari 登录了？回到聊天，请 Agent 在这台 Mac 上用 Safari 收集这些网站的聊天。')+'</p>';
-  }else if(mode!=='diagnose'){
+  if(picker){
+    if(mac && safari.length)alternatives+='<p>'+t('Ask your agent to use Safari on this Mac for ','也可请 Agent 在本机用 Safari 收集 ')+safari.map(site=>webName(site,zh)).join(' / ')+t('.','。')+'</p>';
+  }else if(!diagnose){
     if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Run this command in Terminal.','只在 Safari 登录了？在终端运行以下命令。')+
-      '<code>cap recall --safari --harness '+safari.join(',')+(mode?' --web-range '+mode:'')+'</code></p>';
-    if(sites.some(acceptsWebFile))alternatives+='<p>'+t('Or download the official ZIP. Run this in your downloads folder with the actual file name.',
-      '也可以下载官方导出 ZIP。在下载目录运行以下命令，把文件名改成实际名称。')+'<code>cap recall import "export.zip"</code></p>';
+      '<code>cap recall --safari --harness '+safari.join(',')+(range?' --web-range '+range:'')+'</code></p>';
   }
   const hint=mac?t('In the folder picker, press Cmd + Shift + G, paste the path and press Return. Choose the hidden extension folder.',
     '在弹出的文件夹选择框按 Cmd + Shift + G，粘贴路径，按回车，确认选择隐藏目录中的 extension 文件夹。'):
@@ -33,47 +60,95 @@ export function installationGuide(directory:string,origin:string,job:string,site
     '把路径粘贴到弹出的文件夹选择框的地址栏，按回车，再点「选择文件夹」。'):
     t('In the folder picker, press Ctrl + L, paste the path and press Enter. Confirm the extension folder.',
     '在弹出的文件夹选择框按 Ctrl + L，粘贴路径，按回车，确认选择 extension 文件夹。');
+  const title=diagnose?t('Check chat sidebars','检查聊天侧栏'):t('Collect web chats','收集网页聊天');
   return `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Capsule · ${t('Web collection','网页收集')}</title>
+<title>Capsule · ${title}</title>
 <style nonce="${job}">
-*{box-sizing:border-box}body{max-width:740px;margin:4vh auto;padding:0 18px;background:#f4f7f6;color:#18342e;font:16px/1.5 system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:14px;color:#42665e}b{letter-spacing:.12em;color:#146550}
-h1{font-size:27px;line-height:1.25;margin:18px 0}section{background:white;border:1px solid #dbe5df;padding:22px 24px;border-radius:16px}
-ol{padding-left:22px;margin:0}li+li{margin-top:18px}li::marker,strong{color:#146550;font-weight:700}
-code{display:block;overflow-wrap:anywhere;padding:10px;background:#f5f7f5;user-select:all;margin-top:8px}
-button{background:#146550;color:white;border:0;border-radius:9px;padding:9px 14px;font:inherit;cursor:pointer;margin-top:8px}
-button:disabled{opacity:.6}small{display:block;color:#42665e;margin-top:12px}
-.action{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px}.action code{flex:1 1 240px;min-width:0}
-.method{background:#f4f7f6;margin-top:10px;border-radius:10px;padding:12px 16px;font-size:15px}
-.method p{margin:4px 0 0}#path{background:white;font-size:14px}#note{padding-top:14px;border-top:1px solid #dbe5df}
-#fallback{color:#934600}#copy:focus{outline:3px solid #96cebe;outline-offset:2px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{--ink:#153b34;--green:#09664e;--muted:#4d6b63;--line:#dae5df;color:var(--ink);background:#f4f7f3;
+  max-width:1120px;padding:0 28px;margin:34px auto 52px;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+header,.heading,.action,.run,.subhead{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{color:var(--muted);gap:14px;font-size:14px}
+header b{letter-spacing:.16em;color:var(--green);font-size:14px;display:flex;gap:9px;align-items:center}
+header b:before{content:"";width:21px;height:9px;border:2px solid;border-radius:10px;transform:rotate(-42deg);background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.heading{justify-content:space-between;margin:14px 0 22px}
+h1,h2,p,ol{margin:0}
+h1{font-size:clamp(27px,4vw,34px);letter-spacing:-.025em;line-height:1.25}
+h2{font-size:21px;line-height:1.3;letter-spacing:-.01em}
+main{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:20px;align-items:start}
+main.single{display:block;max-width:710px}
+article,aside{background:white;border:1px solid var(--line);border-radius:18px;padding:24px 26px;min-width:0;box-shadow:0 3px 8px #12332605}
+article{border-color:#bfd6ca}
+.subhead{justify-content:space-between}
+.time{background:#e8f5ee;color:#115a47;padding:4px 10px;border-radius:7px;font-size:13px;font-weight:600}
+p,small,.intro{color:var(--muted)}
+small{display:block;font-size:13px}
+.intro{margin:9px 0 0}
+fieldset{margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px;min-width:0;border:0}
+legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;cursor:pointer;padding:8px 13px;font-weight:600}
+label:has(:checked){background:#eef9f3;border-color:#80bba4;color:var(--green)}
+input{width:17px;height:17px;accent-color:var(--green);margin:0}
+.run{margin:16px 0 0;justify-content:space-between}
+#state{flex:1 1 200px;color:var(--green);font-weight:600}
+#install,#handoff{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+ol{padding-left:22px}li{padding-left:3px}li+li{margin-top:13px}li::marker,strong{color:var(--green);font-weight:700}
+code{display:block;overflow-wrap:anywhere;padding:8px 10px;background:#f2f5f2;user-select:all;font-size:13px;line-height:1.45;border-radius:6px}
+button{background:var(--green);color:white;font:inherit;font-weight:600;font-size:14px;cursor:pointer;border:0;border-radius:8px;padding:9px 14px}
+button:hover{background:#064d3b}button:disabled{opacity:.55;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,#copy:focus{outline:3px solid #64bda2;outline-offset:3px}
+.action{margin-top:9px}.action code{flex:1 1 208px;min-width:0}
+#show{float:right;margin-left:12px}#path{background:white}
+.method{background:#f3f7f4;margin-top:9px;border-radius:11px;padding:13px 15px;font-size:14px;display:flow-root}
+.method p{margin-top:6px}.method p:empty{display:none}
+#fallback{color:#934600}#note,#handoff p,#handoff small{margin-top:12px}
+a{font-size:17px;font-weight:700;text-decoration:none;color:var(--green)}
+a:hover{text-decoration:underline}a span{margin-left:4px;font-size:15px}
+.source{border-top:1px solid var(--line);margin-top:17px;padding-top:15px}
+.source p,.return p{margin-top:5px}
+.return{border-radius:12px;margin-top:19px;background:#eaf5ed;padding:15px 17px}
+@media(min-width:861px){
+  main:has(#start:not([hidden])){grid-template-columns:1fr}
+  article:has(#start:not([hidden])){display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px}
+  .subhead,.intro{grid-column:1/-1}
+  .run:has(#start:not([hidden])){max-width:340px;flex-wrap:nowrap}
+  .run:has(#start:not([hidden])) #state{flex:0 1 auto}
+  #start{flex-shrink:0}
+  main:has(#start:not([hidden])) aside{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:26px}
+  aside h2,.return{grid-column:1/-1}
+}
+@media(max-width:860px){main{grid-template-columns:1fr}body{max-width:700px;margin-top:22px;padding:0 16px}}
+@media(max-width:510px){article,aside{padding:18px 16px}.heading{margin-bottom:16px}fieldset{gap:6px}label{padding:7px 8px;gap:5px;font-size:14px}#show{float:none;display:block;margin:0 0 8px}.action code{flex-basis:100%}ol{padding-left:17px}}
 </style>
-<header><b>CAPSULE</b> ${sites.map(site=>webSource(site,zh)).join(' + ')}</header>
-<h1 id="state" role="status">${t('Connecting to the extension…','正在连接浏览器扩展…')}</h1>
-${mode==='standby'?`<details class="method">
-<summary>${t('Import a ZIP instead · DeepSeek, ChatGPT or Gemini','用 ZIP 导入网页聊天 · DeepSeek、ChatGPT 或 Gemini')}</summary>
-<p><a href="${webZipSources.deepseek}" target="_blank" rel="noopener noreferrer">DeepSeek</a> · ${deepseekExportSteps(zh)}</p>
-<p>${t('Return to this chat with the local ZIP path or attach the ZIP. You can continue now and add it later.',
-'回到当前对话，发来 ZIP 的本机路径或附件即可继续。已有记录会保留，也可以稍后再加。')}</p>
-</details>`:''}
+<header><b>CAPSULE</b>${picker?'':sites.map(site=>webSource(site,zh)).join(' + ')}</header>
+<div class="heading"><h1>${title}</h1><small>${t('Local link · Valid for 5 minutes','仅限本机使用 · 连接有效期 5 分钟')}</small></div>
+<main${diagnose?' class="single"':''}>
+<article>
+<div class="subhead"><h2>${t('Browser extension','浏览器扩展采集')}</h2>${diagnose?'':`<span class="time">${time}</span>`}</div>
+<p class="intro">${diagnose?t('Checks sidebars only. No chats are opened or saved.','仅检查侧栏，不打开会话或保存聊天。'):
+  t('Use the browser you’re signed in to. Chats are saved to History on this computer.','请使用已登录的浏览器。选中网站的聊天会保存到本机 History。')}</p>
+${choices}
+<div class="run"><span id="state" role="status">${t('Checking for the extension…','正在检测扩展…')}</span>
+${picker?`<button id="start" hidden>${t('Start collection','开始收集')}</button>`:''}</div>
 <section id="handoff" hidden>
 <strong>${t('Open this link on this computer in','请在这台电脑上用以下浏览器打开链接')} Chrome / Chromium / Edge / Brave</strong>
-<code id="link"></code><button id="copyLink">${t('Copy this link','复制本页链接')}</button>
+<div class="action"><code id="link"></code><button id="copyLink">${t('Copy this link','复制本页链接')}</button></div>
 <small>${t('Paste it into the address bar. This private link expires in five minutes.','粘贴到地址栏后按回车。此链接仅限本机使用，五分钟后过期。')}</small>
 ${alternatives}
 </section>
 <section id="install" hidden>
 <ol>
-<li>${t('Keep this tab open. Copy the address below, paste it into the browser address bar in a new tab and press Enter.',
-'保留本页。复制下方管理页地址，在新标签页的浏览器地址栏粘贴，按回车。')}
+<li>${t('Keep this tab open. Copy this address into the address bar of a new tab and press Enter.',
+'保留本页，复制下方地址，在新标签页的地址栏粘贴并按回车。')}
 <div class="action"><code id="address"></code><button id="manage">${t('Copy extensions address','复制管理页地址')}</button></div></li>
 <li><strong id="developer"></strong></li>
 <li><strong>${t('Choose one way to install the extension','任选一种方式安装扩展')}</strong>
 <div class="method" id="drag">
-<strong>${t('A · Drag the whole folder','A · 拖入整个文件夹')}</strong>
-<p>${t('Click Show folder. Drag the entire <strong>extension</strong> folder from '+(mac?'Finder':'the file manager')+' onto the extensions page. If dragging doesn’t work, use B.',
-'点「定位文件夹」，从'+(mac?' Finder ':'文件管理器')+'把名为 <strong>extension</strong> 的整个文件夹拖到扩展管理页。拖不进去就用方法 B。')}</p>
 <button id="show">${t('Show folder','定位文件夹')}</button>
+<strong>${t('A · Drag the whole folder','A · 拖入整个文件夹')}</strong>
+<p>${t('Drag the entire <strong>extension</strong> folder from '+(mac?'Finder':'the file manager')+' onto the extensions page. If dragging doesn’t work, use B.',
+'点「定位文件夹」，从'+(mac?' Finder ':'文件管理器')+'把名为 <strong>extension</strong> 的整个文件夹拖到扩展管理页。拖不进去就用方法 B。')}</p>
 <p id="fallback" role="status"></p>
 </div>
 <div class="method" id="manual">
@@ -83,9 +158,14 @@ ${alternatives}
 </div>
 </li>
 </ol>
-<small id="note">${t('Keep this tab open. Installation is detected automatically. Allow access to the selected sites and sign in if asked.',
+<small id="note">${picker?t('After installation, return here and click Start collection. Allow access to the selected sites when asked.',
+'安装完成后回到本页，点「开始收集」。首次使用时，请允许访问所选网站。'):
+  t('Keep this tab open. Installation is detected automatically. Allow access to the selected sites and sign in if asked.',
 '请保留此页，安装后会自动继续。首次使用时，请允许访问所选网站，按需登录。')}</small>
 </section>
+</article>
+${diagnose?'':zipGuide(zh)}
+</main>
 <script nonce="${job}">
 const t=(en,cn)=>${zh}?cn:en;
 const get=id=>document.getElementById(id);
@@ -128,23 +208,63 @@ get('show').onclick=async()=>{
   setTimeout(()=>button.disabled=false,2000);
 };
 const target='${origin}/launch.html';
+const launch=()=>location.replace(target+'#${job}.${language}');
+const picker=${picker},start=get('start'),sites=get('sites');
+const selected=()=>Array.from(sites.querySelectorAll('input:checked'),item=>item.value);
+let ready=false;
+function expire(){
+  state.textContent=t('This link expired. Return to your chat for a new link or restart collection.',
+    '连接已过期，请回到刚才的聊天获取新链接，或重新启动收集。');
+  install.hidden=get('handoff').hidden=true;
+  if(picker)sites.hidden=start.hidden=true;
+}
+if(picker){
+  sites.hidden=!supported;
+  sites.onchange=()=>{
+    if(!ready)return;
+    start.disabled=!selected().length;
+    state.textContent=start.disabled?t('Select at least one website.','请至少选择一个网站。'):
+      t('Extension connected.','扩展已连接。');
+  };
+  start.onclick=async()=>{
+    if(!ready || start.disabled || !selected().length)return;
+    if(Date.now()>=${expires})return expire();
+    start.disabled=sites.disabled=true;
+    try{
+      const result=await fetch(location.pathname+'/select',{method:'POST',headers:{'x-capsule-sites':selected().join(',')},signal:AbortSignal.timeout(4000)});
+      if(result.status===409 || result.status===403){
+        state.textContent=t('This link is already in use. Return to the first tab or restart collection.',
+          '链接已在使用中，请回到先前的标签页，或重新启动收集。');
+        return;
+      }
+      if(!result.ok)throw new Error();
+      launch();
+    }catch{
+      state.textContent=t('Couldn’t reach Capsule. Retry or restart collection.','未能连接本机 Capsule，请重试或重新启动收集。');
+      start.disabled=sites.disabled=false;
+    }
+  };
+}
 async function connect(){
-  if(Date.now()>${expires}){
-    state.textContent=t('This link expired. Return to your chat and ask your agent for a new web collection link.',
-      '连接已过期，请回到刚才的聊天让 Agent 重新生成网页收集链接。');
-    install.hidden=get('handoff').hidden=true;
-    return;
-  }
+  if(Date.now()>=${expires})return expire();
   if(!supported){
     state.textContent=t('This browser can’t use the Capsule extension','此浏览器无法使用 Capsule 扩展');
     get('handoff').hidden=false;
-    setTimeout(connect,Math.max(1,${expires}-Date.now()+1));
+    setTimeout(expire,${expires}-Date.now());
     return;
   }
   try{
-    if((await fetch(target,{cache:'no-store',signal:AbortSignal.timeout(2000)})).ok){location.replace(target+'#${job}.${language}');return;}
+    if((await fetch(target,{cache:'no-store',signal:AbortSignal.timeout(2000)})).ok){
+      if(!picker)return launch();
+      ready=true;
+      install.hidden=true;
+      start.hidden=false;
+      sites.onchange();
+      setTimeout(expire,${expires}-Date.now());
+      return;
+    }
   }catch{}
-  state.textContent=t('Set up the Capsule extension','首次安装 Capsule 扩展');
+  state.textContent=t('Set up the Capsule extension in three steps','首次使用，按以下 3 步安装 Capsule 扩展');
   install.hidden=false;
   setTimeout(connect,1500);
 }

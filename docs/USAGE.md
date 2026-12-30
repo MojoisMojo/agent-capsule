@@ -204,7 +204,9 @@ For the first installation, keep the guide open and follow these steps.
      - On macOS, press Cmd + Shift + G, paste the path, press Return and confirm the `extension` folder.
      - On Linux desktops, press Ctrl + L, paste the path, press Enter and confirm the `extension` folder.
 
-The guide continues automatically after installation. Allow access to the selected sites and sign in if prompted. Leave the collection page and work window open until you see the result.
+If you opened the link from a local collection, return to the guide, choose the websites and click **Start collection**. If you named the sites in a command, the guide continues automatically after installation. Allow access to the selected sites and sign in if prompted. Leave the collection page and work window open until you see the result.
+
+For an official ZIP, skip the extension. Choose a site under **Import an official ZIP** and follow its export steps. Return to your chat and give the ZIP to your agent. Send the local file path if the agent is on this computer, or attach the original ZIP without unzipping it.
 
 The extension saves batches to History in the background. If History is busy or a receipt is missing, it continues reading other chats and retries automatically. If Cap identifies an invalid chat, the others can still be saved. When a site requests a pause, the extension works on other sites first. If more than 15 seconds remain when it returns, the page shows when you can resume.
 

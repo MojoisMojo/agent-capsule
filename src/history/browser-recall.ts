@@ -28,8 +28,8 @@ export async function startBrowser(plan:ReturnType<typeof browserPlan>){
     const zh=chineseUI();
     const names=browser.sites.map(site=>webName(site,zh)).join(' / ');
     const text=plan.standby?
-      (zh?'想收集 '+names+' 的网页聊天，点开以下链接即可。5 分钟内有效，不需要可以忽略。':
-        'To include '+names+' web chats, open this optional link within 5 minutes.') :
+      (zh?'需要网页聊天时，可在 5 分钟内打开链接，勾选 '+names+' 或查看 DeepSeek 等网站的 ZIP 导出步骤。':
+        'Open this optional link within 5 minutes to select '+names+' or see how to export a ZIP from DeepSeek and other sites.') :
       (zh?'请在本机浏览器完成 '+names+' 收集。链接 5 分钟内有效。':
         'Finish collecting '+names+' in your local browser. The link expires in 5 minutes.');
     return {browser,text:text+'\n'+browser.url};

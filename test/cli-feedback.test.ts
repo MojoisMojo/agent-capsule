@@ -134,6 +134,12 @@ test.skipIf(process.platform!=='linux')('recall passes the menu web range to the
     const {port,secret}=JSON.parse(readFileSync(join(dir,file),'utf8'));
     const post=(path:string)=>fetch('http://127.0.0.1:'+port+path,{method:'POST',
       headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
+    if(keys==='\r'){
+      const origin='http://127.0.0.1:'+port;
+      const confirm=await fetch(origin+'/'+file.slice(0,-5)+'/select',{method:'POST',
+        headers:{origin,'sec-fetch-site':'same-origin','x-capsule-sites':sites.join(',')}});
+      expect(confirm.status).toBe(204);
+    }
     const claim=await post('/claim').then(r=>r.json()) as {selected?:string[];sites:string[];range?:string};
     try{
       expect(claim.selected??claim.sites).toEqual(sites);

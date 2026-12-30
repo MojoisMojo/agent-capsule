@@ -63,7 +63,7 @@ test('a failed default dispatch tries another installed browser without modifyin
 });
 
 async function render(ua:string,platform:NodeJS.Platform='linux',brave=false,expired=false){
-  const html=installationGuide('folder<&>','chrome-extension://example','example',['gemini'],expired?0:Date.now()+10000,platform,'year');
+  const html=installationGuide('folder<&>','chrome-extension://example','example',['gemini'],expired?0:Date.now()+10000,platform,{range:'year'});
   const elements=new Map<string,{hidden:boolean;textContent:string;focus:()=>void;onclick?:()=>Promise<void>}>();
   let focused='';
   for(const tag of html.matchAll(/<[^>]* id="(\w+)"[^>]*>/g))
@@ -115,7 +115,8 @@ test('Firefox and Safari offer the local URL and ZIP instead of probing an exten
     expect(get('handoff').hidden).toBe(false);
     expect(copied).toBe(link);
     expect(probes).toBe(0);
-    expect(html).toContain('cap recall import');
+    expect(html).toContain('id="exports"');
+    expect(html).not.toContain('cap recall import');
     expect(html).toContain('cap recall --safari --harness gemini --web-range year');
     expect(html).toContain('Cmd + Shift + G');
     expect(html).toContain('folder&lt;&amp;&gt;');
@@ -144,10 +145,36 @@ test('Mac browsers can reveal the extension in Finder and expired links send use
 });
 
 test('optional Mac links keep the Safari fallback in chat and diagnostics only offer a supported browser',()=>{
-  const guide=(mode:'standby'|'diagnose')=>installationGuide('extension','chrome-extension://example','example',['gemini'],Date.now()+10000,'darwin',mode);
-  const optional=guide('standby');
+  const guide=installationGuide.bind(null,'extension','chrome-extension://example','example',['gemini'],Date.now()+10000,'darwin');
+  const optional=guide({standby:true,range:'year'});
+  expect(optional).toMatch(/Past year|近一年/);
+  expect(optional).toContain('id="start"');
+  expect(optional).not.toContain('value="doubao-web"');
   expect(optional).toMatch(/agent.*Safari|Agent.*Safari/);
   expect(optional).toContain('ZIP');
   expect(optional).not.toContain('cap recall');
-  expect(guide('diagnose')).not.toMatch(/--safari|ZIP/);
+  expect(guide({diagnose:true})).not.toMatch(/--safari|ZIP/);
+});
+
+test('Windows, macOS and Linux send official ZIPs back to the agent without a platform launcher',()=>{
+  const panels=new Set<string>();
+  for(const platform of ['win32','darwin','linux'] as const){
+    const html=installationGuide('extension','chrome-extension://example','example',['chatgpt','gemini','doubao-web'],
+      Date.now()+10000,platform,{standby:true,range:'year'});
+    const panel=html.match(/<aside id="exports"[^>]*>([\s\S]*?)<\/aside>/)?.[1]??'';
+    panels.add(panel);
+    expect(panel.match(/<a href=/g)).toHaveLength(3);
+    for(const url of ['https://chat.deepseek.com/','https://chatgpt.com/#settings/DataControls','https://takeout.google.com/'])
+      expect(panel).toContain('href="'+url+'" target="_blank" rel="noopener noreferrer"');
+    expect(panel).toMatch(/Data Management|数据管理/);
+    expect(panel).toMatch(/Data Controls|数据控制/);
+    expect(panel).toContain('Google Takeout');
+    expect(panel).toMatch(/give the ZIP to your agent|把 ZIP 交给 Agent/i);
+    expect(panel).toMatch(/local ZIP path|本机路径/);
+    expect(panel).toMatch(/attach the original ZIP|附上原始 ZIP/i);
+    expect(panel).toMatch(/without unzipping|无需解压/);
+    expect(html).not.toMatch(/[.]cmd|cap recall import|value="deepseek"/i);
+    expect(panel).not.toMatch(/<input|<button|<script|<form/);
+  }
+  expect(panels.size).toBe(1);
 });

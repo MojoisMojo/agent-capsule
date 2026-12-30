@@ -647,6 +647,12 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       const page=await fetch(url).then(r=>r.text());
       expect(page).toContain('Copy this link');
       expect(page).toContain('href="https://chat.deepseek.com/"');
+      expect(page).toContain('href="https://chatgpt.com/#settings/DataControls"');
+      expect(page).toContain('href="https://takeout.google.com/"');
+      expect(page).toContain('value="chatgpt" checked');
+      expect(page).toContain('value="gemini" checked');
+      expect(page).toContain('value="doubao-web" checked');
+      expect(page).not.toContain('value="deepseek"');
       expect(page).toContain('local ZIP path');
       expect(page).toContain('Data Management');
       expect(page).toContain('button to change to Download');
@@ -654,8 +660,21 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       expect(page).toContain('Return to your chat');
       expect(page).not.toContain('cap recall');
       expect(existsSync(marker)).toBeFalse();
-      expect(page).toContain('Doubao (Web)');
-      expect(await post('/claim').then(r=>r.json())).toMatchObject({sites:['chatgpt','gemini','doubao-web']});
+      const select=(sites:string,origin=url.origin,source='same-origin')=>fetch(url.href+'/select',{method:'POST',
+        headers:{origin,'sec-fetch-site':source,'x-capsule-sites':sites}});
+      expect((await post('/claim')).status).toBe(409);
+      expect((await select('gemini','https://example.org')).status).toBe(403);
+      expect((await select('gemini',url.origin,'cross-site')).status).toBe(403);
+      for(const invalid of ['','chatgpt,chatgpt','deepseek','doubao-web,other'])
+        expect((await select(invalid)).status).toBe(400);
+      const sites=json?['doubao-web']:['chatgpt','gemini'];
+      expect((await select(sites.join(','))).status).toBe(204);
+      expect((await select(sites.join(','))).status).toBe(204);
+      expect((await select('gemini')).status).toBe(409);
+      expect(await post('/claim').then(r=>r.json())).toMatchObject({sites});
+      expect((await select('gemini')).status).toBe(403);
+      expect((await post('/zip/doubao-web')).status).toBe(409);
+      if(json)expect((await post('/zip/chatgpt')).status).toBe(409);
     }finally{await post('/done');}
   }
 },20000);
@@ -742,6 +761,10 @@ test('a per-run receiver starts during another write, accepts only its selected 
     expect(guide).not.toContain(secret);
     expect(guide).toContain('Gemini (Web)');
     expect(guide).not.toContain('ChatGPT (Web)');
+    expect(guide).toContain('href="https://chat.deepseek.com/"');
+    expect(guide).not.toContain('id="sites"');
+    expect((await fetch(browser.url+'/select',{method:'POST',
+      headers:{origin:url.origin,'sec-fetch-site':'same-origin','x-capsule-sites':'doubao-web'}})).status).toBe(403);
     const reveal=(origin:string)=>fetch(browser.url+'/show',{method:'POST',
       headers:{origin,'x-capsule-show':'folder','sec-fetch-site':'same-origin'}});
     expect((await reveal('https://example.org')).status).toBe(403);
