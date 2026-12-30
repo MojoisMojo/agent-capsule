@@ -180,6 +180,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['--local','Scan this computer without prompting or opening a browser'],
       ['--host <alias>','Add an SSH host (coding clients only). Repeat for more hosts'],
       ['--harness <clients>','Select all or mix names, e.g. codex,workbuddy or chatgpt,gemini'],
+      ['--local --harness qoder,qodercli','Opt in to local Qoder desktop and CLI history for Recap'],
       ['--safari','Collect web chats in Safari on a Mac without an extension. Enable Develop → Allow JavaScript from Apple Events and keep the terminal open'],
       ['--recap','Export a private snapshot of timestamped prompts from one selected web client'],
       ['--index','Also index exported chats locally, including office chats'],

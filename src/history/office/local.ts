@@ -1,6 +1,8 @@
 import {lstatSync,readdirSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,join} from 'node:path';
+import {qoderCliProfiles} from '../../harnesses/qoder/cli/history.ts';
+import {qoderAppProfiles} from '../../harnesses/qoder/desktop/history.ts';
 import type {Source} from '../collect.ts';
 import {digest,historyTitle} from '../messages.ts';
 import type {ProfileClient} from '../clients.ts';
@@ -106,15 +108,25 @@ function qwenWork(home:string):Candidate[]{
   }}];
 }
 
-export type OfficeSelection={clients:ProfileClient[];profile?:string};
+export type OfficeSelection={clients:ProfileClient[];profile?:string;ifInstalled?:ProfileClient[]};
 
-export function officeSource({clients,profile}:OfficeSelection,home=homedir()){
+const readers:Record<ProfileClient,(home:string,ifInstalled:boolean)=>Candidate[]>={
+  workbuddy:workBuddy,qwenwork:qwenWork,dumate:duMate,
+  'qoder-cli':(home,optional)=>qoderCliProfiles(home,'qoder-cli',optional),
+  'qoder-cn-cli':(home,optional)=>qoderCliProfiles(home,'qoder-cn-cli',optional),
+  'qoder-app':(home,optional)=>qoderAppProfiles(home,'qoder-app',optional),
+  'qoder-cn-app':(home,optional)=>qoderAppProfiles(home,'qoder-cn-app',optional),
+};
+
+export function officeSource({clients,profile,ifInstalled}:OfficeSelection,home=homedir()){
   const profiles=new Map<string,string|null>();
   const sources=new Map<ProfileClient,Candidate[]|undefined>();
   for(const client of clients){
+    const optional=ifInstalled?.includes(client)??false;
     let choices:Candidate[];
-    try{choices=({workbuddy:workBuddy,qwenwork:qwenWork,dumate:duMate})[client](realpathSync(home));}
+    try{choices=readers[client](realpathSync(home),optional);}
     catch{sources.set(client,undefined);continue;}
+    if(optional && !choices.length)continue;
     const matches=profile?choices.filter(c=>c.profile.startsWith(profile)):choices;
     if(profile && matches.length!==1){
       const ids=choices.map(c=>c.profile.slice(0,12));

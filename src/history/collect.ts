@@ -347,7 +347,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
       }
       refreshed.set(report.source,clients);
     }
-    const scoped=selected || profiles && (profiles.size!==desktopReaders.length || [...profiles.values()].some(Boolean));
+    const scoped=selected || profiles && (profiles.size!==desktopReaders.length || desktopReaders.some(client=>profiles.get(client)!==null));
     const selection=scoped?[...readers,...(profiles?.keys()??[])]:undefined;
     const localStatus=selection && sources[0].status==='complete'?'scoped':sources[0].status;
     const warnings=sources[0].clients['pi-roam']?.searchable?[chineseUI()?
