@@ -82,6 +82,24 @@ test('the standalone skill ships with the CLI and can be imported without a nati
   }finally{rmSync(work,{recursive:true,force:true});}
 });
 
+test('single-file installs can act on selected sessions without assuming a native caller',()=>{
+  const commands=examples(skill).map(({argv})=>argv.join(' '));
+  for(const prefix of ['sessions --json','save 1 -o','save 1,3,5','save --from','export IMAGE_ID',
+    'move SESSION_ID --dir PROJECT --to TARGET','move 1 --here --to TARGET','inspect ./FILE.capsule',
+    'load ./FILE.capsule --into','load ./FILE.capsule --attach . --to TARGET --on-conflict fail',
+    'save --share -w none -s none --from IMAGE_ID --turns','audit','images','remote ls','push','pull',
+    'doctor --json','update --check --json','update --yes --expected VERSION']){
+    expect(commands.some(cmd=>cmd.startsWith(prefix)),prefix).toBeTrue();
+  }
+  expect(skill).not.toMatch(/--allow-active-caller-turn|--caller-id|--harness codex|--to codex/);
+  expect(skill).toContain('workspaceMissing');
+  expect(skill).toContain('canReceive');
+  expect(skill).toContain('shareReview.warnings');
+  expect(skill).toContain('association: history-only');
+  expect(skill).toContain('--dsh-profile web');
+  expect(skill).toContain('shareReview.omittedTurns');
+});
+
 test('quick start offers one receiving-client prompt and one multi-machine collection prompt',()=>{
   for(const [i,page] of pages.entries()){
     const start=page.split(/^## (?:Quick start|快速上手)$/m)[1].split(/^## /m)[0];

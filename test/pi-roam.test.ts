@@ -250,6 +250,9 @@ test('a detected Roam machine gets the complete @cap fallback independently of t
   expect(text).toStartWith('---\nname: cap\ndescription: ');
   expect(text).toContain('(recall/README.md)');
   const command=process.platform==='win32'?powerShellCommand(receipt.command):shellWord(receipt.command);
+  for(const action of ['sessions --json','move SESSION_ID','save --share','load ./FILE.capsule','update --check'])
+    expect(text).toContain('`'+command+' '+action);
+  expect(text).not.toContain('`cap ');
   for(const body of [text,recall]){
     expect(body).toContain(command+' recall --local --harness pi-roam --json');
     expect(body).toContain(command+' recall --list-hosts --json');
