@@ -3,7 +3,7 @@ import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {randomUUID} from 'node:crypto';
 import {basename,dirname,join} from 'node:path';
-import {dshInheritedCount,rebindDshOwner} from '../../dsh-admission.ts';
+import {dshInheritedCount,rebindDshOwner} from './admission.ts';
 import {writeJsonRows} from '../../session-io.ts';
 import {assertSqliteSession,sqliteRows,sqliteSessions} from './sqlite.ts';
 import {bucketSessions} from '../session-files.ts';

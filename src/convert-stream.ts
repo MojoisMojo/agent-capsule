@@ -1,5 +1,5 @@
 import {t3Provider} from './harnesses/t3code/target.ts';
-import {unsignedHandoff} from './claude-import.ts';
+import {unsignedHandoff} from './harnesses/claude/import.ts';
 import {groupCodexCalls} from './codex-calls.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import type { Harness, RecordValue } from './types.ts';

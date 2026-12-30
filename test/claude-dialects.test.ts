@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {claudeFromView,unsignedHandoff} from '../src/claude-import.ts';
+import {claudeFromView,unsignedHandoff} from '../src/harnesses/claude/import.ts';
 import {translateBuiltinCall} from '../src/tool-dialects.ts';
 import type {RecordValue} from '../src/types.ts';
 

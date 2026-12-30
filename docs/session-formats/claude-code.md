@@ -6,7 +6,7 @@
 | Last Verified Date | 2026-12-18 |
 | Analyzed Harness Version | `2.1.332` · official Claude Code CLI and in-chat skill · project JSONL and Messages request archive · CLI `2.1.352` (latest audit) |
 | Verification Status | Partial / Preview |
-| Capsule Adapter Entrypoints | [Checkpoint reader](../../src/claude-checkpoint.ts) · [Request archive](../../src/claude-transcript.ts) · [Discovery](../../src/harnesses/claude/adapter.ts) · [Projector](../../src/claude-import.ts) · [Dialect](../../src/dialect-stream.ts) · [Restore](../../src/desktop-restore.ts) |
+| Capsule Adapter Entrypoints | [Checkpoint reader](../../src/claude-checkpoint.ts) · [Request archive](../../src/claude-transcript.ts) · [Discovery](../../src/harnesses/claude/adapter.ts) · [Projector](../../src/harnesses/claude/import.ts) · [Dialect](../../src/dialect-stream.ts) · [Restore](../../src/desktop-restore.ts) |
 
 ## 1. Storage layout and workspace indexing
 

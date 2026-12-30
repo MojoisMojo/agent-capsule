@@ -4,9 +4,9 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {parse} from 'smol-toml';
-import {isCodexWebSearchAction} from './codex-rollout.ts';
-import {canonical} from './object-format.ts';
-import type {Json,RecordValue} from './types.ts';
+import {isCodexWebSearchAction} from '../../codex-rollout.ts';
+import {canonical} from '../../object-format.ts';
+import type {Json,RecordValue} from '../../types.ts';
 
 function configuredProvider(home:string):string {
   let text:string;

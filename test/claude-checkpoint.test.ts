@@ -4,7 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {claudeFromView} from '../src/claude-import.ts';
+import {claudeFromView} from '../src/harnesses/claude/import.ts';
 import {claudeThreadTitle,claudeVisibility,projectClaudeMessage} from '../src/claude-checkpoint.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from '../src/claude-transcript.ts';
 import {Store,canonical} from '../src/store.ts';

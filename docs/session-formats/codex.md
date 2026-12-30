@@ -6,7 +6,7 @@
 | Last Verified Date | 2026-12-18 |
 | Analyzed Harness Version | `0.135.0` · `4daceea869704f9f35e0a3949fc34711ef978a4e` · CLI Responses rollout and Desktop app-server · `0.166.0-alpha.6` Desktop schema · CLI `0.179.0` (latest audit) |
 | Verification Status | Production Verified |
-| Capsule Adapter Entrypoints | [Reader and projector](../../src/codex-rollout.ts) · [Discovery](../../src/harnesses/codex/adapter.ts) · [Calls](../../src/codex-calls.ts) · [Dialect](../../src/dialect-stream.ts) · [Desktop receiver](../../src/codex-receiver.ts) |
+| Capsule Adapter Entrypoints | [Reader and projector](../../src/codex-rollout.ts) · [Discovery](../../src/harnesses/codex/adapter.ts) · [Calls](../../src/codex-calls.ts) · [Dialect](../../src/dialect-stream.ts) · [Desktop receiver](../../src/harnesses/codex/receiver.ts) |
 
 ## 1. Storage layout and workspace indexing
 
@@ -40,7 +40,7 @@ The [ambient catalog](README.md#ambient-catalog) lists each reserved wrapper and
 
 Tool roster: `apply_patch`, `create_goal`, `exec`, `exec_command`, `followup_task`, `get_goal`, `js`, `js_repl`, `js_reset`, `list_agents`, `request_user_input`, `request_user_input_async`, `send_message`, `shell`, `shell_command`, `sleep`, `spawn_agent`, `tool_search`, `update_goal`, `update_plan`, `view_image`, `wait`, `wait_agent`, `web_search`, `write_stdin`.
 
-`function_call` carries `name`, `call_id` and a JSON **string** `arguments`. `custom_tool_call` carries verbatim `input` instead. Output types are `function_call_output` and `custom_tool_call_output`. For example, `exec_command` uses `cmd` and optional `workdir`, while `write_stdin` addresses a live terminal session. A terminal handle cannot transfer. The patch parser recognizes file operations and hunks in `apply_patch` input. Signatures and supported transactions are detailed in the [dialect spec](../BUILTIN-TOOL-DIALECTS.md) and [patch parser](../../src/codex-patch.ts).
+`function_call` carries `name`, `call_id` and a JSON **string** `arguments`. `custom_tool_call` carries verbatim `input` instead. Output types are `function_call_output` and `custom_tool_call_output`. For example, `exec_command` uses `cmd` and optional `workdir`, while `write_stdin` addresses a live terminal session. A terminal handle cannot transfer. The patch parser recognizes file operations and hunks in `apply_patch` input. Signatures and supported transactions are detailed in the [dialect spec](../BUILTIN-TOOL-DIALECTS.md) and [patch parser](../../src/harnesses/codex/patch.ts).
 
 Codex records a provider-hosted web search as a standalone `web_search_call`. Its optional action can be `search` (one query or a list), `open_page`, `find_in_page` or `other`. There is no separate tool output. Codex restores retain the original item, including inside replacement history. Other clients keep it in `source-native.jsonl` and omit it from the portable conversation. [Search and checkpoint tests](../../test/codex-checkpoint-boundary.test.ts)
 
@@ -52,7 +52,7 @@ Codex records a provider-hosted web search as a standalone `web_search_call`. It
 | `compaction_trigger` and `context_compaction` | Retain provider markers. Only a rollout `compacted` row replaces effective history. |
 | `input_audio` | Preserve the audio URL or file reference. Foreign receivers report media requiring native reloading. |
 
-For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_command` invocation and parse its `chunk_id`, wall time, exit status and `output` frames. Fold supported output into a paired historical tool result. Arbitrary JavaScript, subagent actions and external MCP calls have source-specific meaning. Retain provenance instead of executing the snippet or rendering the script as assistant text. [Wrapper grammar](../../src/codex-shell-trace.ts)
+For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_command` invocation and parse its `chunk_id`, wall time, exit status and `output` frames. Fold supported output into a paired historical tool result. Arbitrary JavaScript, subagent actions and external MCP calls have source-specific meaning. Retain provenance instead of executing the snippet or rendering the script as assistant text. [Wrapper grammar](../../src/harnesses/codex/shell-trace.ts)
 
 ## 6. Reasoning, media and artifacts
 

@@ -8,7 +8,7 @@ import {load,save} from '../src/image.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import {writeAntigravityFixture} from './antigravity-fixture.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
-import {codexArtifactMedia} from '../src/artifact-media.ts';
+import {codexArtifactMedia} from '../src/harnesses/codex/artifact-media.ts';
 import {captureCodexSpool} from '../src/codex-rollout.ts';
 import {randomUUID} from 'node:crypto';
 

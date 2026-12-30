@@ -1,7 +1,7 @@
 import spawn from 'cross-spawn';
-import {hostCommand} from './platform/command.ts';
+import {hostCommand} from '../../platform/command.ts';
 import {createInterface} from 'node:readline';
-import {executable} from './host-locations.ts';
+import {executable} from '../../host-locations.ts';
 
 export interface CodexIndexReceipt {
   status:'indexed'|'unavailable'|'pending';

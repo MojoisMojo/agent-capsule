@@ -25,7 +25,7 @@ import {load, type LoadOptions} from './image.ts';
 import {Store} from './store.ts';
 import type {Harness} from './types.ts';
 import {dshProfile,importReceipt,type DshDestination,type DshReceipt,type DshProfile} from './dsh-inbox.ts';
-import {indexCodexSession,type CodexIndexReceipt} from './codex-index.ts';
+import {indexCodexSession,type CodexIndexReceipt} from './harnesses/codex/indexing.ts';
 import {assertReceivingProject,captureReceivingProject,physicalPath as physical,planReceivingProject,type ReceivingProjectProof} from './receiving-project.ts';
 
 const PROTOCOL = 'capsule/ssh/1';

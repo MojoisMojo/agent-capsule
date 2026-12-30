@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {closeSync,constants,fstatSync,lstatSync,openSync,readFileSync,realpathSync} from 'node:fs';
 import {join} from 'node:path';
-import type {RecordValue} from './types.ts';
+import type {RecordValue} from '../../types.ts';
 
 export interface ArtifactMedia {
   archive:string;

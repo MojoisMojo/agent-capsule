@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { boundedJson, rowsFromFile } from './session-io.ts';
 import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
-import { assertDshRestorationFields,dshUserDisposition,inspectDshEvent } from './dsh-admission.ts';
+import { assertDshRestorationFields,dshUserDisposition,inspectDshEvent } from './harnesses/dsh/admission.ts';
 
 import {PiView, inspectPiEntry, type PiProjection} from './pi-view.ts';
 import { projectionSources } from './projection-sources.ts';

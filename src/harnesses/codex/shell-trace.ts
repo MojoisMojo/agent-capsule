@@ -1,7 +1,7 @@
 // Codex code-mode logs embed JavaScript programs. Only closed literal calls
 // with observable output order can be projected as shell history.
 import {parse,type Expression,type Statement,type CallExpression} from 'acorn';
-import type {Json,RecordValue} from './types.ts';
+import type {Json,RecordValue} from '../../types.ts';
 
 function member(node:Expression,owner:string,name:string):boolean {
   return node.type==='MemberExpression' && !node.computed && !node.optional &&

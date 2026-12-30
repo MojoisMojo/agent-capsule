@@ -26,7 +26,7 @@ import type { load, RecordValue, Json } from '../../src/index.ts';
 import type { CaptureRecords } from '../../src/image.ts';
 import {recoveredRows} from './recovered-rows.ts';
 import {boundedJson} from '../../src/session-io.ts';
-import {dshInheritedCount,dshUserDisposition,inspectDshEvent} from '../../src/dsh-admission.ts';
+import {dshInheritedCount,dshUserDisposition,inspectDshEvent} from '../../src/harnesses/dsh/admission.ts';
 import type {NativeExtension} from '../../src/harness-compatibility.ts';
 import {foldMigrationState} from '../../src/migration-state.ts';
 

@@ -1,9 +1,9 @@
 import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessDialects} from './harnesses/tool-catalog.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
-import {codexShellScript} from './codex-shell-trace.ts';
+import {codexShellScript} from './harnesses/codex/shell-trace.ts';
 import {relocateBuiltinPaths,type ToolPathBindings} from './tool-paths.ts';
-import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './codex-patch.ts';
+import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './harnesses/codex/patch.ts';
 import {isAbsolute, resolve} from 'node:path';
 import {scrubJson} from './paths.ts';
 import {PI_EDIT_PROGRAM} from './tool-dialects-edit.ts';

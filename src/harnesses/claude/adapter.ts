@@ -5,7 +5,7 @@ import {harnessDialects} from '../tool-catalog.ts';
 import {randomUUID} from 'node:crypto';
 import {basename,join} from 'node:path';
 import {captureClaudeSpool,validateClaudeRow} from '../../claude-checkpoint.ts';
-import {claudeFromView} from '../../claude-import.ts';
+import {claudeFromView} from './import.ts';
 import {claudeProjectDirectory} from '../../claude-transcript.ts';
 import {codexId} from '../../codex-rollout.ts';
 import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';

@@ -121,7 +121,7 @@ Codex stores OpenAI Responses API events: JSON function calls (`name`, string `a
 | DSH `todo_write` | Readable checklist snapshot + handoff note | Carries active task state forward in context. |
 | Codex interactive PTY handles, web tools, approvals, dynamic tools | Paired history-only tool records + `recovery.json` audit | Target session uses its own live runtime handles and permissions. |
 
-For **Codex Desktop** code-mode wrappers (`exec`, `js`, `js_repl`), Capsule statically parses the JavaScript AST without ever running the script—extracting sequential or `Promise.all` literal `tools.exec_command({...})` calls and pairing `chunk_id` output frames into native `bash` history while archiving dynamic scripts safely ([parser](../src/codex-shell-trace.ts) · [tests](../test/codex-shell-trace.test.ts)).
+For **Codex Desktop** code-mode wrappers (`exec`, `js`, `js_repl`), Capsule statically parses the JavaScript AST without ever running the script—extracting sequential or `Promise.all` literal `tools.exec_command({...})` calls and pairing `chunk_id` output frames into native `bash` history while archiving dynamic scripts safely ([parser](../src/harnesses/codex/shell-trace.ts) · [tests](../test/codex-shell-trace.test.ts)).
 
 ## 9. Claude Code (`2.1.332`) Wire Profile & Projections
 

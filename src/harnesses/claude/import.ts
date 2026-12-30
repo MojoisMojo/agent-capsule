@@ -1,7 +1,7 @@
-import {sessionTitle} from './desktop-text.ts';
+import {sessionTitle} from '../../desktop-text.ts';
 import {createHash} from 'node:crypto';
-import type {Json,RecordValue} from './types.ts';
-import {verifiedVersions} from './harness-compatibility.ts';
+import type {Json,RecordValue} from '../../types.ts';
+import {verifiedVersions} from '../../harness-compatibility.ts';
 
 function object(value:Json):value is RecordValue {return !!value && typeof value==='object' && !Array.isArray(value);}
 

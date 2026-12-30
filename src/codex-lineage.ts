@@ -12,7 +12,7 @@ import {codexBuffers,compressedRollout} from './codex-io.ts';
 import {assertStamp,fileBuffers,jsonLines,positionedRows,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';
 import {nativeBytes, storeSessionRows} from './native-objects.ts';
 import {relocate,scrubCodexRecord} from './paths.ts';
-import {repairCodexReasoningRow} from './codex-receiver.ts';
+import {repairCodexReasoningRow} from './harnesses/codex/receiver.ts';
 import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
 import type {CaptureSpool} from './session-spool.ts';

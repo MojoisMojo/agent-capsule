@@ -23,7 +23,7 @@ import type {Store} from './store.ts';
 import type {CollectionMember,Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {windowsCodex,codexResumeArgs} from './host-locations.ts';
-import {indexCodexSession} from './codex-index.ts';
+import {indexCodexSession} from './harnesses/codex/indexing.ts';
 import {registerRestoredHistory} from './restore-history.ts';
 import {assertReceivingProject,captureReceivingProject,receivingProject} from './receiving-project.ts';
 

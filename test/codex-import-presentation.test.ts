@@ -4,7 +4,7 @@ import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {codexFromView,codexId,codexRecord} from '../src/codex-rollout.ts';
-import {codexReceiverRows} from '../src/codex-receiver.ts';
+import {codexReceiverRows} from '../src/harnesses/codex/receiver.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import type {RecordValue} from '../src/types.ts';

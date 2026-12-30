@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {codexShellScript,codexShellResults} from '../src/codex-shell-trace.ts';
+import {codexShellScript,codexShellResults} from '../src/harnesses/codex/shell-trace.ts';
 import {rewriteToolMessages} from '../src/dialect-stream.ts';
 import type {RecordValue} from '../src/types.ts';
 

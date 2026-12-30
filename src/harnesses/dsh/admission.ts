@@ -1,4 +1,4 @@
-import {recordExtension,type NativeExtension} from './harness-compatibility.ts';
+import {recordExtension,type NativeExtension} from '../../harness-compatibility.ts';
 
 const settlementFields=new Set(['turn','step','stream','message','usage','interrupted']);
 

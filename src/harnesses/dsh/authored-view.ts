@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
-import type {DatabaseSync} from './sqlite.ts';
-import {jsonLines} from './session-io.ts';
-import {nativeBytes} from './native-objects.ts';
-import type {Store} from './store.ts';
-import type {Image, RecordValue} from './types.ts';
+import type {DatabaseSync} from '../../sqlite.ts';
+import {jsonLines} from '../../session-io.ts';
+import {nativeBytes} from '../../native-objects.ts';
+import type {Store} from '../../store.ts';
+import type {Image, RecordValue} from '../../types.ts';
 
 /** DSH projects runtime context into role=user. Resolve genuine user turns from
  * current native surface nodes, using the pinned text projection for identity. */
