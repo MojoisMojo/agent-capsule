@@ -5,6 +5,7 @@ import {join,resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {inside} from '../../src/paths.ts';
 import {runSandboxed} from '../../src/sandbox.ts';
+import {registrySources} from '../source-files.ts';
 
 const project=resolve(import.meta.dir,'../..');
 const {values}=parseArgs({options:{'work-dir':{type:'string'},output:{type:'string'}}});
@@ -12,10 +13,7 @@ if(!values['work-dir']) throw new Error('Expected --work-dir outside the reposit
 const directory=join(resolve(values['work-dir']),`registry-${Date.now()}`);
 if(inside(project,directory)) throw new Error('Use an external fixture directory');
 mkdirSync(directory,{recursive:true});
-const sources=['src/registry.ts','src/registry-server.ts','src/registry-wire.ts','src/distribution.ts','src/json-admission.ts',
-  'src/store.ts','src/image.ts','src/tree.ts','src/file-stream.ts','src/cdc.ts','src/session-io.ts','src/cli.ts',
-  'benchmark/probes/registry.ts','benchmark/probes/registry-case.ts','test/registry.test.ts'];
-const hashes=()=>Object.fromEntries(sources.map(path=>[path,createHash('sha256').update(readFileSync(join(project,path))).digest('hex')]));
+const hashes=()=>Object.fromEntries(registrySources.map(path=>[path,createHash('sha256').update(readFileSync(join(project,path))).digest('hex')]));
 const sourceHashes=hashes();
 const result=await runSandboxed({argv:[process.execPath,'--no-env-file',join(import.meta.dir,'registry-case.ts'),directory],
   cwd:directory,read:[project,directory],write:[directory],localNetwork:true,timeoutMs:180000});

@@ -1,8 +1,8 @@
 import {closeSync,mkdtempSync,openSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {rowsFromFile,writeAll} from './session-io.ts';
-import type {RecordValue} from './types.ts';
+import {rowsFromFile,writeAll} from '../../session-io.ts';
+import type {RecordValue} from '../../types.ts';
 
 /** Responses emits one item per call. Chat-style targets require one assistant
  * message for the whole parallel group, followed by all matching results. */

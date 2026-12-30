@@ -1,6 +1,6 @@
 import {t3Provider} from '../../harnesses/t3code/target.ts';
 import {unsignedHandoff} from '../../harnesses/claude/import.ts';
-import {groupCodexCalls} from '../../codex-calls.ts';
+import {groupCodexCalls} from '../../harnesses/codex/calls.ts';
 import {getHarnessAdapter,getReceiver} from '../../harnesses/registry.ts';
 import type { Harness, RecordValue } from '../../types.ts';
 import {handoffNotice, rewriteToolMessages, targetBuiltinTools, type ConversionOptions, type ToolHandoff} from './dialect.ts';

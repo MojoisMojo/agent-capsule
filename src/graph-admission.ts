@@ -10,7 +10,7 @@ import type {GraphDelta, RoleDetails, SealReader, VerifiedGraph} from './storage
 import {assertHash,assertName} from './object-format.ts';
 import type {Store} from './store.ts';
 import {validatePolicyManifest} from './policy.ts';
-import {nativeAdmission,validateViewStream} from './json-admission.ts';
+import {nativeAdmission,validateViewStream} from './harnesses/formats.ts';
 import {fileBuffers, MAX_SESSION_RECORD_BYTES} from './session-io.ts';
 import type {TreeNode, FileNode, Image, RecordValue} from './types.ts';
 import {validateGitState,validateHiddenUserRows} from './types.ts';

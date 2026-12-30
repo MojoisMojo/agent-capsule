@@ -1,4 +1,4 @@
-import {nativeAdmission} from '../../json-admission.ts';
+import {nativeAdmission} from '../formats.ts';
 import {sameSessionDirectory} from '../../worktree-roots.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';

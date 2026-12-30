@@ -1,7 +1,7 @@
 import {previousTurnNote,unansweredNote} from './migration/capture/boundary.ts';
 import {desktopMessages,humanInput,humanPreview,submittedText} from './desktop-text.ts';
 import {codexBuiltinName,codexBuiltinNames} from './harnesses/codex/builtins.ts';
-import {groupCodexCalls} from './codex-calls.ts';
+import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexBuffers} from './codex-io.ts';
 import {closeSync, existsSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';

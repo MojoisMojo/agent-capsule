@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {captureCodexSpool,codexFromView,codexId,codexRecord,CODEX_VERSION} from '../src/codex-rollout.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
-import {validateNativeStream} from '../src/json-admission.ts';
+import {validateNativeStream} from '../src/harnesses/formats.ts';
 
 const roots:string[]=[];
 function dir(){const d=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'codex-rollout-'));roots.push(d);return d;}

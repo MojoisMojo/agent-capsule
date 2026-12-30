@@ -7,7 +7,7 @@ import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './harnesses/claude/import.ts';
 import {codexExitIndex,foldResult,resultOutputBytes} from './migration/tools/result.ts';
 import {dshAuthoredView} from './harnesses/dsh/authored-view.ts';
-import {groupCodexCalls} from './codex-calls.ts';
+import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
 import {createHash} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';

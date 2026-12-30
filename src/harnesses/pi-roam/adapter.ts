@@ -1,4 +1,4 @@
-import {nativeAdmission} from '../../json-admission.ts';
+import {nativeAdmission} from '../formats.ts';
 import {writeFileSync} from 'node:fs';
 import {basename,join,resolve} from 'node:path';
 import {desktopMessages,humanPreview} from '../../desktop-text.ts';

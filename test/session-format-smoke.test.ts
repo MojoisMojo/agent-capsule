@@ -12,7 +12,7 @@ import {Store} from '../src/store.ts';
 import type {FileNode, Image, RecordValue, TreeNode} from '../src/types.ts';
 import {sourceNative, finalAnswer, question, resultText, shellName} from './regression-corpus/RC-002-codex-ambient-xml-and-file-mentions/fixture.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
-import {validateNativeStream} from '../src/json-admission.ts';
+import {validateNativeStream} from '../src/harnesses/formats.ts';
 import {t3Input} from './t3code-fixture.ts';
 import {writeAntigravityFixture} from './antigravity-fixture.ts';
 

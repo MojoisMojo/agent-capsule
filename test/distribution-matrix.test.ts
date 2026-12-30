@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync,readdirSync,statSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {validateDistribution} from '../benchmark/capabilities/distribution-check.ts';
+import {registrySources} from '../benchmark/source-files.ts';
 
 const root=resolve(import.meta.dir,'..');
 const hash=(value:Buffer|string)=>createHash('sha256').update(value).digest('hex');
@@ -15,7 +16,7 @@ function fixture() {
     platforms:['darwin-x64','linux-x64'],harnesses:['pi','dsh'],transports:['registry','ssh','bundle'],routes:12,
     continuation:'scripted-http-native-write',registryFileBytes:67108864,initialRounds:128,appendedRounds:2};
   const registry=JSON.parse(readFileSync(join(root,'benchmark/capabilities/distribution-registry.json'),'utf8'));
-  registry.sourceHashes=digestFiles(Object.keys(registry.sourceHashes));
+  registry.sourceHashes=digestFiles(registrySources);
   const files:string[]=['package.json'];
   const add=(path:string)=>{
     if(statSync(join(root,path)).isDirectory()) {
@@ -79,7 +80,7 @@ test('wire counters, resumed object counts, rejection checks and CAS outcomes co
   reject(r=>{r.faults.digestMismatchRejected=false;});
   reject(r=>{r.faults.storeFsck.unreferenced=3;});
   reject(r=>{r.sourceHashes['src/registry.ts']='a'.repeat(64);});
-  reject(r=>{delete r.sourceHashes['src/json-admission.ts'];});
+  reject(r=>{delete r.sourceHashes['src/harnesses/formats.ts'];});
 });
 
 test('each OS native installation, release byte manifest and route receipt is necessary',()=>{

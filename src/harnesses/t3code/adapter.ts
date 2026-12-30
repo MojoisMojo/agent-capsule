@@ -1,4 +1,4 @@
-import {nativeAdmission} from '../../json-admission.ts';
+import {nativeAdmission} from '../formats.ts';
 import {createHash} from 'node:crypto';
 import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,writeFileSync} from 'node:fs';
 import {dirname,extname,join} from 'node:path';

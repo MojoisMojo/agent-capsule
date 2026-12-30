@@ -1,13 +1,13 @@
-import {isHarness,type Harness} from './harnesses/catalog.ts';
-import type {NativeAdmission} from './harnesses/types.ts';
-import {validateT3Stream} from './harnesses/t3code/format.ts';
-import {validateRoam} from './harnesses/pi-roam/archive.ts';
-import {validateVersionedLog} from './harnesses/native-json.ts';
-import {validateAntigravitySteps} from './harnesses/antigravity/steps.ts';
-import {inspectCodexReceiverCheckpoint} from './codex-rollout.ts';
-import {validateClaudeRow} from './claude-checkpoint.ts';
-import {jsonLines} from './session-io.ts';
-export {validateViewStream} from './harnesses/native-json.ts';
+import {isHarness,type Harness} from './catalog.ts';
+import type {NativeAdmission} from './types.ts';
+import {validateT3Stream} from './t3code/format.ts';
+import {validateRoam} from './pi-roam/archive.ts';
+import {validateVersionedLog} from './native-json.ts';
+import {validateAntigravitySteps} from './antigravity/steps.ts';
+import {inspectCodexReceiverCheckpoint} from '../codex-rollout.ts';
+import {validateClaudeRow} from '../claude-checkpoint.ts';
+import {jsonLines} from '../session-io.ts';
+export {validateViewStream} from './native-json.ts';
 
 // The object store and the full adapters share the same format checks.
 // Reading an archive needs no session discovery, receiver or live host.

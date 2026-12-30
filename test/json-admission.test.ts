@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createBundle, unbundle} from '../src/bundle.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
-import {validateNativeStream, validateViewStream} from '../src/json-admission.ts';
+import {validateNativeStream, validateViewStream} from '../src/harnesses/formats.ts';
 import {writeAll} from '../src/session-io.ts';
 import {Store} from '../src/store.ts';
 

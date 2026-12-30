@@ -8,7 +8,7 @@ import {getHarnessAdapter,registeredHarnesses,restorableHarnesses} from '../src/
 import {historyReaders} from '../src/history/clients.ts';
 import {nativeFileReaders} from '../src/history/native-files.ts';
 import {load,save} from '../src/image.ts';
-import {nativeAdmission,validateNativeStream} from '../src/json-admission.ts';
+import {nativeAdmission,validateNativeStream} from '../src/harnesses/formats.ts';
 import {Store} from '../src/store.ts';
 import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
 import {relocateBuiltinPaths} from '../src/migration/tools/paths.ts';
