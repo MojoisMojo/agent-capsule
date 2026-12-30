@@ -36,26 +36,9 @@ jobs:
           BUMP: ${{ inputs.bump }}
         run: |
           case "$BUMP" in patch|minor|major) ;; *) exit 1 ;; esac
-          npm version "$BUMP" --no-git-tag-version --no-package-lock
+          npm version "$BUMP" --no-git-tag-version --no-package-lock --ignore-scripts
+          node scripts/sync-version.mjs
           version=$(node -p 'require("./package.json").version')
-          # Standalone plugin managers read the Git manifests, outside the npm archive.
-          node - "$version" <<'NODE'
-          const {readFileSync, writeFileSync} = require('node:fs');
-          const version = process.argv[2];
-          const marketplace = '.claude-plugin/marketplace.json';
-          for (const file of [marketplace, 'integrations/claude/.claude-plugin/plugin.json', 'integrations/antigravity/plugin.json']) {
-            const manifest = JSON.parse(readFileSync(file, 'utf8'));
-            const plugins = file === marketplace ? manifest.plugins : [manifest];
-            const matches = plugins.filter(plugin => plugin.name === 'agent-capsule');
-            if (matches.length !== 1) throw new Error('Expected one agent-capsule plugin in ' + file);
-            matches[0].version = version;
-            writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
-          }
-          NODE
-          doc=docs/README.md
-          sed -E "s/agent-capsule-[0-9][0-9A-Za-z.-]*\.tgz/agent-capsule-$version.tgz/g" "$doc" > "$doc.next"
-          mv "$doc.next" "$doc"
-          grep -Fq "agent-capsule-$version.tgz" "$doc"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "chore: set package version to $version" -- package.json docs/assets/readme/package.svg docs/README.md \
               .claude-plugin/marketplace.json integrations/claude/.claude-plugin/plugin.json integrations/antigravity/plugin.json

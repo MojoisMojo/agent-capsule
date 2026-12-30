@@ -251,3 +251,10 @@ test('one indexed export refreshes local history and leaves earlier files and ot
   expect(existsSync(empty)).toBeFalse();
   expect(searchHistory(['new decision'],{},source).items).toHaveLength(1);
 });
+
+test('byte sizes promote when rounding reaches the next unit',()=>{
+  expect(byteSize(1024**2-1)).toBe('1.0 MiB');
+  expect(byteSize(1024**2-51)).toBe('1.0 MiB');
+  expect(byteSize(1024**2-52)).toBe('1023.9 KiB');
+  expect(byteSize(1024**2/2)).toBe('512.0 KiB');
+});

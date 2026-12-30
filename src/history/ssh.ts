@@ -8,7 +8,7 @@ import {prepareRemote} from '../ssh-remote.ts';
 import {remotePrefix} from '../ssh-login.ts';
 import {SourceError,type Source} from './collect.ts';
 import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
-import {gaps,projectLabel,timestamp,type Message} from './messages.ts';
+import {gaps,historyTitle,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
 import {isProfileClient,isHistoryClient,isSSHReader} from './clients.ts';
 
@@ -83,8 +83,9 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
         ...(row.sidechain===true?{sidechain:true}:{})});
     }
     const project=projectLabel(frame.project);
-    yield {harness,id,profile,gaps:frame.gaps,messages,...(project?{project}:{}),
-      ...(harness==='antigravity' && frame.linkedParent!==undefined?{linkedParent:hashField(frame.linkedParent)}:{}),
+    yield {harness,id,profile,gaps:frame.gaps,messages,title:historyTitle(frame.title),...(project?{project}:{}),
+      ...(frame.linkedParent!==undefined && (harness==='antigravity'||harness==='pi' && messages.every(m=>m.sidechain))
+        ?{linkedParent:hashField(frame.linkedParent)}:{}),
       ...(frame.subagent===true?{subagent:true}:{})};
   }
 }

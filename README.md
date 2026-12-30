@@ -6,36 +6,79 @@
     <a href="LICENSE"><img src="docs/assets/readme/license.svg" alt="MIT license"></a>
     <a href="docs/MIGRATION-MATRIX.md"><img src="docs/assets/readme/harnesses.svg" alt="Tested transfers for Codex, Claude Code, DSH, Pi and Antigravity"></a>
   </p>
+  <p><strong>Switch agents or computers and pick up where you left off.</strong></p>
+  <p>Agent Capsule bundles your conversation, tool results and project files into a portable capsule.</p>
   <p>
-    <a href="README.zh-CN.md">简体中文</a> · <a href="https://agent-capsule.ai/en/">Website</a> · <a href="docs/USAGE.md">User guide</a> · <a href="docs/README.md">Dev docs</a>
+    <a href="README.zh-CN.md">简体中文</a> · <a href="https://agent-capsule.ai/en/">Website</a> · <a href="docs/USAGE.md">User guide</a> · <a href="docs/README.md">Developer docs</a>
   </p>
 </div>
 
-**Switch agents or computers without starting over.** Take your conversation, tool results and unfinished work with you. Search chats across coding and office apps to find a decision or share the exchange that fixed a bug.
+## Why Agent Capsule?
 
-## Install
+- **[Switch clients](#move-a-session)** with your conversation and tool history intact.
+- **[Change computers](#pick-up-on-another-computer)** and take your session, project files and uncommitted changes with you.
+- **[Search your chats](#collect-chats)** across clients, SSH hosts and websites from one place.
+- **[Share a solution](#share-a-solution)** by sending your workflow and skills or just the exchanges that solved the problem.
+- **Convert sessions locally** without making model calls or spending tokens.
 
-**In chat** · Send your agent this line.
+<a id="install"></a>
+
+## Install and update
+
+**Requirements** · npm and Node.js 22 or later.
+
+**Option 1 · Ask your agent** · Send this prompt to Codex, Claude Code, DeepSeek Harness (DSH), Pi, Antigravity or [another agent with local command access](docs/USAGE.md#other-agents).
 
 ```text
-Install Agent Capsule using https://github.com/agentcapsule/agent-capsule/blob/main/INSTALL.md
+Follow this guide to install or update to the latest stable release of Agent Capsule.
+https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md
 ```
 
-Approve access when prompted. For repeated use, you can choose **Always allow** for cap or switch the current chat to Auto.
+<details>
+<summary>Install the preview</summary>
 
-**In a terminal** · Use Node.js 22.13+ and npm. In [Windows PowerShell](docs/USAGE.md#native-windows), use `npm.cmd` and `cap.cmd` throughout.
+```text
+Follow this guide to install or update to the latest preview release of Agent Capsule.
+https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md
+```
+
+</details>
+
+**Option 2 · In a terminal**
+
+**Install** · The default is the stable release. For the preview, replace `@latest` with `@next`.
 
 ```sh
-npm install -g agent-capsule@latest
-cap setup
-cap doctor
+npm install -g agent-capsule@latest && cap setup && cap doctor
 ```
 
-## Continue in another client
+<details>
+<summary>Install in Windows PowerShell</summary>
 
-**In chat** · In Codex, ask “Use cap to move this conversation to DeepSeek Harness (DSH),” or in a new chat ask “Use cap to list recent chats in this project.”
+```powershell
+npm.cmd install -g agent-capsule@latest
+cap.cmd setup
+```
 
-**In a terminal** · In your project, run the first line. Replace `1` with a completed session’s number, then run the second line in the same terminal.
+</details>
+
+**Update** · Run `cap update` for stable releases or `cap update --next` for previews.
+
+## Quick start
+
+<a id="continue-in-another-client"></a>
+
+### Move a session
+
+**Ask your agent** · Open a [client that can receive sessions](docs/MIGRATION-MATRIX.md) and send this request.
+
+```text
+Use cap to list my recent sessions so I can pick one to move here.
+```
+
+Choose a session, then follow the prompt to open it in your new client.
+
+**In a terminal** · List sessions in your project folder, then move one by number. This example sends session 1 to DSH.
 
 <!-- quickstart:begin -->
 ```sh
@@ -44,47 +87,63 @@ cap move 1 --to dsh
 ```
 <!-- quickstart:end -->
 
-Open the new chat in DSH and ask “Can you add a test for the bug we just fixed?” Your edits stay in place. If you see `queued`, open DSH with the Capsule plugin enabled.
+<a id="collect-and-search-chats"></a>
 
-Codex, Claude Code, DSH and Pi support two-way transfers. Antigravity can export sessions and accept project context only. Transfers make no model calls. Normal rates apply when you resume. [Tested routes](docs/MIGRATION-MATRIX.md)
+### Collect chats
 
-[Try a sample with just Codex](docs/USAGE.md#try-a-sample) · [Offline walkthrough without an account](examples/quickstart/README.md) · [Watch a handoff](docs/assets/demos/claude-to-codex-cli.mp4)
-
-## Find a past decision
-
-**In chat** · Ask “Use cap to collect chats on this computer.” You’ll see which coding and office apps were included and how many local office accounts were found. Then ask “Why did we choose a short cache lifetime? Find the original discussion so I can pick it up.”
-
-**In a terminal** · Run these from any folder.
-
-```sh
-cap recall --local
-cap history "cache"
+```text
+Use cap to bring the chat history from all my machines onto this computer.
+If there are too many, let me choose which ones to include.
 ```
 
-On a desktop, the result includes a [ChatGPT and Gemini link](docs/USAGE.md#import-web-chats). Open it within five minutes to include web chats, or ignore it. Open the link in Chrome, Chromium, Edge or Brave. On a Mac, run `cap recall --safari` to collect in Safari without an extension.
-
-[Search across projects](docs/USAGE.md#find-past-chats) · [Search across computers](docs/USAGE.md#search-across-computers)
+The first import can take a while if you have a lot of [web chats](docs/USAGE.md#import-web-chats). Then ask your agent to find the original conversation using a phrase you remember.
 
 ## More ways to use Capsule
 
-- **[Change computers](docs/USAGE.md#change-computers).** Pack a session and project files into a `.capsule` and restore it to a new folder.
-- **[Share a solution](docs/USAGE.md#share-a-solution).** Pick a few exchanges and leave out project files.
+### Pick up on another computer
 
-**Privacy** · Local history and `.hcapsule` exports are unencrypted. Only restore trusted files and review messages for private details before sharing.
+| Ask your agent | What happens next |
+| --- | --- |
+| Use cap to pack this chat and my project files so I can switch computers. | You get a `.capsule` file to take to the other computer. |
+| Use cap to restore this capsule to a new folder and continue in Codex. | Your agent restores the project and shows you where to open the conversation. |
+
+### Share a solution
+
+```text
+Use cap to make a text-only capsule of the exchanges that solved this problem so I can share it with a teammate.
+```
+
+Your teammate can follow the troubleshooting steps without receiving your project files. Check the messages for private details before sharing.
 
 ### Your year in review
 
-Try this in a new chat.
+Ask your agent to write you a personal year-end letter.
 
-> Use cap to look beyond our most recent chats. What did I change my mind about this year, and which conversations show it?
+```text
+We’ve known each other for a long time. This year you’ve seen many sides of me.
+As the year draws to a close, what would you like to say to me?
+Maybe you’ve noticed something I haven’t seen in myself. Maybe there’s something you’d like to remind me of, push back on, affirm, or finally tell me.
+You don’t have to flatter me, reassure me for the sake of it, or follow a particular structure. Use cap to look beyond our most recent chats and think about who you’ve come to know over the whole year.
+What you write, how you write it and how long it is are up to you.
+I’d like to read a letter that’s truly for me, a letter from 2026.
+```
 
-## Project
+For a yearly capsule and a poster to share, try the [Capsule Recap](https://github.com/agentcapsule/recap) skill.
 
-[Build and test](docs/README.md#build-from-source) · [Session formats](docs/session-formats/README.md)
+```text
+Install the capsule-recap skill from agentcapsule/recap on GitHub and guide me through my 2026 review.
+```
 
-Independent community project, unaffiliated with the client vendors. [MIT](LICENSE) · [Benchmark data license](benchmark/context-bench/LICENSE) · [Attribution](benchmark/NOTICE.md)
+## Documentation and development
+
+[User guide](docs/USAGE.md) · [Transfer walkthrough](examples/quickstart/README.md) · [Client compatibility](docs/MIGRATION-MATRIX.md) · [Developer docs](docs/README.md) · [Contributing](CONTRIBUTING.md)
+
+## Community and licensing
+
+[Report an issue](https://github.com/agentcapsule/agent-capsule/issues) or scan the QR code to join our WeChat group.
 
 <p align="center">
-  Scan with WeChat to join the Agent Capsule user group.<br>
   <img src="docs/assets/readme/wechat-group.png" width="240" alt="QR code for the Agent Capsule WeChat group">
 </p>
+
+Agent Capsule is an independent community project unaffiliated with the client vendors. [MIT license](LICENSE) · [Benchmark data license](benchmark/context-bench/LICENSE) · [Attribution](benchmark/NOTICE.md)

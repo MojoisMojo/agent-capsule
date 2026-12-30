@@ -161,7 +161,7 @@ export function hostListText({hosts,incomplete,listId}:ReturnType<typeof listedH
     ...(hosts.length?['Selected hosts may download a private runtime, install or upgrade Capsule and add launchers to PATH. Newer versions are kept.',
       'Tell me which SSH aliases to include, or ask to collect only this computer.']:
       ['Ask me to collect chats on this computer.']),
-    'For ChatGPT or Gemini, you can also attach an official ZIP and ask me to import it.',
+    'Optional web chats: ChatGPT and Gemini via the desktop link, or ChatGPT, Gemini and DeepSeek via official ZIP. Send the local path or attach the ZIP here.',
   ].join('\n');
   return [
     ...summary,

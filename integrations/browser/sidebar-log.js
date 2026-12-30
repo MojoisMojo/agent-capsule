@@ -40,8 +40,15 @@ export function sidebarLog(version, mode) {
     entry.reason=["settled","sidebar","stalled","limit","verification","rateLimited","stopped","timeout"].includes(reason)
       ? reason : "unavailable";
   }
+  function delivery(site,status,unconfirmed = 0) {
+    const row = sites.find(item => item.site === site);
+    if (!row || !["ok","invalid","rejected","busy","timeout","connection","receipt","backlog","stopped"].includes(status)) return;
+    const imports = row.imports ??= {unconfirmed:0};
+    if (unconfirmed) imports.unconfirmed += count(unconfirmed);
+    else imports[status] = (imports[status] || 0) + 1;
+  }
   function download() {
     return URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
   }
-  return {begin,sample,finish,download};
+  return {begin,sample,finish,delivery,download};
 }

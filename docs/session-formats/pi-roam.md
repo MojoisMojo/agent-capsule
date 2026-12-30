@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Analyzed Harness Version | 1.11.0 · d9f5a45 · Chord 4 |
-| Spec Revision | 1.1.0 |
-| Last Verified Date | 2026-12-22 |
+| Spec Revision | 1.2.0 |
+| Last Verified Date | 2026-12-28 |
 | Verification Status | Partial / Preview |
 | Capsule Adapter Entrypoints | [Discovery and capture](../../src/harnesses/pi-roam/adapter.ts), [Chord](../../src/harnesses/pi-roam/chord.ts), [Durable](../../src/harnesses/pi-roam/durable.ts), [archive](../../src/harnesses/pi-roam/archive.ts), [receiver](../../src/harnesses/pi-roam/receiver.ts), [plugin](../../integrations/pi-roam/plugin.json) |
 
@@ -44,6 +44,8 @@ Each store gets a separate read-only transaction with query-only enabled and tru
 
 The server must report idle with no busy, pending, active or scheduled work. Main must be present and unarchived. The observed location must agree with the session default or conversation override. The worker must have terminal tasks, settled submissions and matching entry identities. Idle live v4 and inbox v1 documents must have current base checkpoints. Pending deltas, unknown versions, stale selections and incomplete tool rounds block capture. No task, approval or queued request is replayed.
 
+Archiving a session in the web app stamps its agent Thing with `archivedAt` even when the main conversation's `archived` field stays zero. Capture checks the agent on both sides of the Worker read. The next explicit History scan retires the archived family from search. Restoring the session and refreshing makes the same History ID available again.
+
 ## 6. Active context
 
 The [Durable context algorithm](https://github.com/earendil-works/pi/blob/d9f5a45b395f596a66cda82b8e61e053978149e6/packages/durable/src/harness/context.ts) uses inclusive fork points. The latest marker sets the lower bound. The latest edit per target in that range wins, even on an earlier marker. The selected marker comes first, followed by retained non-marker entries. A reset discards earlier history. A compaction carries its summary as context. Earlier entries outside the retained range never reach receivers. Unknown model-bearing kinds and unsupported inputs fail closed. The reader bounds ancestry to 256 segments and selected history to 100,000 entries and 128 MiB, with a 64 MiB record limit.
@@ -61,6 +63,34 @@ Only a verified physical folder on the live This device machine is eligible for 
 Use `cap sessions pi-roam` to select a conversation for handoff. Automatic `cap recall` collection skips Roam stores.
 
 The versioned text stream contains a header and user or assistant text blocks. Admission compares those blocks and the summary position with the receiver view. Use `--to pi`, `--to codex`, `--to claude` or `--to dsh`. Higher chat depths are unavailable.
+
+### Local History
+
+Select a named instance with `CAPSULE_PI_ROAM_INSTANCE` or set `CAPSULE_PI_ROAM_HOME` for a custom data directory. Replace the IDs below with the History IDs returned by the previous commands.
+
+```sh
+cap recall --local --harness pi-roam
+cap history --harness pi-roam
+cap history --branches MAIN_ID
+cap history "phrase" --branches MAIN_ID
+cap history --session BRANCH_ID
+```
+
+For one local snapshot spanning multiple clients, run `cap recall --local --harness pi,pi-roam,codex --json`. Named local office clients can join the same scan. The receipt's `directory` contains one History v1 manifest and its session files. Only the current scan contributes to the manifest. Previous results marked `retained` in search stay outside it. An unavailable Roam worker can leave the scan partial while the other selected clients refresh.
+
+Shared conversations can have several human authors. The offline reader preserves the user and assistant roles without identifying the account holder. When Roam text is searchable, the receipt and manifest include an attribution warning. Review the selected source before using the snapshot for a personal Recap.
+
+The explicit scan reads the original server and Worker stores without starting a plugin, creating a conversation or submitting anything. It stores plaintext in Capsule History. The main path includes authored text still present before compaction, back to the latest reset. Each retained turn appears once. The last edit to each target wins even if a later compaction dropped the edit from model context. An explicit omission can leave a question without a reply. Summaries, tools, tasks, media, thinking and sender metadata stay out. An image-only input marks the history as partial and its completed text reply remains searchable. Registration times on Capsule imports do not count toward annual totals.
+
+Only idle, unarchived, non-subagent conversations from the same agent are candidates. A fork must share the Durable root, have a verified parent chain and pass the Worker checks in the same snapshot. A registered ancestor with an independent continuation can also qualify. A branch that predates the main reset or would reveal an older copy of an edited turn cannot restore that text. Default searches and annual totals exclude alternate paths. Use `--include-internal --harness pi-roam` to find them across sessions.
+
+Roam 1.11 can report an ownerless fork with `forked=0`. The reader checks its Durable ancestry and requires a current server row for every alternate it publishes. The main History ID follows the worker within one instance. If the newly selected conversation is busy, search keeps the last readable main and its branches marked as retained until a successful refresh. Switching the main conversation can remove the previous one from the server report. In that case `--branches` cannot recover the old continuation from the Worker alone.
+
+When all main messages are omitted but an eligible branch remains, the main keeps its History ID with zero messages. `--session MAIN_ID` returns no text. `--branches MAIN_ID` lists the surviving branches and `--include-internal` shows their `mainId`. Neither the empty parent nor the branches contribute to annual totals. Once the final branch retires, the empty parent retires with it.
+
+The scanner checks up to 256 alternate candidates per main. Alternate paths share an additional budget of 100,000 entries and 128 MiB, including shared prefixes. Incomplete or invalid paths are skipped and reported as gaps. A busy or changed main can keep its last successful result marked as a previous scan. Other instances are unchanged. Retirement removes search entries. Older plaintext files can remain in the local History directory.
+
+Default scans, `--harness all`, SSH and History exports skip Roam. The independent History projection never feeds native handoff. Receivers still get the active text and any current context summary described above. [History tests](../../test/pi-roam-history.test.ts) and [cross-client migration tests](../../test/pi-roam.test.ts) exercise both paths using the same stores.
 
 ### Setup and commands
 
@@ -103,6 +133,8 @@ The [server](../../integrations/pi-roam/server.ts) consumes the queue on startup
 The import marker makes a lost worker reply safe to retry. If the server stops after requesting a session but before recording its ID, Capsule cannot tell whether Roam created it. It blocks automatic reallocation. Check the instance for a session titled `Capsule` followed by the first 12 characters of the import key before choosing a new destination.
 
 ## 9. Verification
+
+An isolated Windows run with Pi Roam 1.11.0, Node 26.15.1 and synthetic text verified that History found authored turns after a native `/compact`. The handoff retained its active context and summary. Archiving and restoring the workspace removed and reinstated the History result. After two main switches, only the current server-listed path was visible. Fixtures cover concurrently listed alternatives.
 
 [Synthetic Chord fixtures](../../test/pi-roam-fixture.ts) cover WAL, schema drift, task and submission state, forks, reset, compaction and machine selection. [CLI tests](../../test/pi-roam.test.ts) cover setup, doctor, archive transport and receiver output. [Inbox tests](../../test/pi-roam-plugin.test.ts) cover retries and invalid destinations. The [page tests](../../integrations/pi-roam/test/commands.tsx) exercise all five commands with the official page test host.
 

@@ -12,11 +12,22 @@ const root=resolve(import.meta.dir,'..');
 const read=(relativePath:string)=>readFileSync(join(root,relativePath),'utf8');
 
 test('browser collection is discoverable from both homepages, the user guides and agent instructions',()=>{
-  for(const file of ['README.md','README.zh-CN.md','docs/USAGE.md','docs/USAGE.zh-CN.md','INSTALL.md','skills/codex/recall/README.md']){
+  for(const [home,manual,heading] of [
+    ['README.md','docs/USAGE.md','Import web chats'],
+    ['README.zh-CN.md','docs/USAGE.zh-CN.md','导入网页聊天'],
+  ]){
+    const collect=read(home).split(/^### (?:Collect chats|聊天汇总)$/m)[1].split(/^## /m)[0];
+    const anchor=heading.toLowerCase().replaceAll(' ','-');
+    expect(decodeURI(Bun.markdown.html(collect))).toContain('href="'+manual+'#'+anchor+'"');
+    const web=read(manual).split('## '+heading+'\n')[1].split(/^## /m)[0];
+    for(const phrase of ['ChatGPT','Gemini','DeepSeek','--harness deepseek','https://chat.deepseek.com/','cap recall --safari','Chromium','--web-range year','cap recall --harness chatgpt,gemini'])
+      expect(web).toContain(phrase);
+  }
+  for(const file of ['INSTALL.md','skills/codex/recall/README.md']){
     const page=read(file);
     expect(page).toContain('recall --safari');
     expect(page).toContain('Chromium');
-    if(!file.startsWith('README.'))expect(page).toContain('--web-range year');
+    expect(page).toContain('--web-range year');
   }
   const guide=read('skills/codex/recall/README.md');
   expect(guide).toContain('waiting-for-browser');
@@ -29,6 +40,8 @@ test('all skill and plugin entry points check local history before refreshing an
     const skill=read(dir+'/SKILL.md');
     expect(skill).toContain('even from an earlier chat');
     expect(skill).toContain('history --status --json');
+    expect(skill).toContain('monthly chat counts, titles');
+    expect(skill).toContain('按月查会话数和标题');
     expect(skill).toContain('let the user choose SSH hosts');
     expect(skill).toContain('without a second setup prompt');
     expect(skill).not.toContain('--install-remote');
@@ -51,12 +64,21 @@ test('all skill and plugin entry points check local history before refreshing an
   expect(guide).toContain('one source selection');
   expect(guide).toContain('web.chatgpt');
   expect(guide).toContain('web.gemini');
+  expect(guide).toContain('web.deepseek');
+  for(const label of ['系统设置','数据管理','导出所有历史对话','导出','下载'])
+    expect(guide).toContain(label);
+  expect(guide).toContain('webZipSources');
+  expect(guide).toContain('recall import "deepseek.zip" --harness deepseek --json');
+  expect(guide).toContain('without repeating the source selection or machine scan');
   expect(guide).toContain('recall import "export.zip" --harness chatgpt --json');
   expect(guide).toContain('recall import "takeout.zip" --harness gemini --json');
   expect(guide).toContain('After import or a skip, continue the original request');
   expect(guide).not.toContain('after extraction');
   expect(guide).toContain('--source ssh:ALIAS');
   expect(guide).toContain('history "literal phrase" --json');
+  expect(guide).toContain('history --since 2026-03-01 --until 2026-04-01 -n 100 --json');
+  expect(guide).toContain('`--offset` set to `nextOffset` until it is `null`');
+  expect(guide).toContain('`count` is its message count');
   expect(guide).toContain('never zip, tar or script a custom archive');
   expect(guide).toContain('recall export --index --json');
   expect(guide).toContain('recall import FILE --json');
@@ -66,6 +88,21 @@ test('all skill and plugin entry points check local history before refreshing an
     expect(guide).toContain(phrase);
   expect(guide).toContain('Never apply old numbers to a new list');
   expect(guide).not.toContain(' recall --json');
+});
+
+test('the agent selects a release before setup and checks the installed CLI for support',()=>{
+  const guide=read('INSTALL.md');
+  const choice=guide.split('## 2. Install the CLI')[0];
+  expect(choice).toMatch(/no preference.*stable.*agent-capsule@latest.*--latest/i);
+  expect(choice).toMatch(/explicit preview.*agent-capsule@next.*--next/i);
+  expect(guide).toContain('cap --version --json');
+  expect(guide).toContain('cap recall --help --all');
+  const windows=guide.split('## Native Windows')[1].split('### Move a session')[0];
+  expect(windows).toContain('agent-capsule@next');
+  expect(windows).toContain('cap.cmd --version --json');
+  expect(windows).toMatch(/cap\.cmd --help --all[\s\S]+cap\.cmd recall --help[\s\S]+cap\.cmd doctor --json/);
+  const dsh=guide.split('### Manage the current DSH plugin')[1].split('## Updating Capsule')[0];
+  for(const channel of ['latest','next'])expect(dsh).toContain('npm view agent-capsule@'+channel+' version');
 });
 
 test('Windows setup keeps the npm launcher even when no Skill launcher was created',()=>{
@@ -255,6 +292,9 @@ test('skill recipes preserve the requested action and scope when selecting earli
     expect(text).toContain('minimumReleaseAge');
     expect(text).toContain('plugin_manager');
     expect(text).toContain('INSTALL.md#manage-the-current-dsh-plugin');
+    expect(text).toContain('/dev/INSTALL.md#manage-the-current-dsh-plugin');
+    expect(text).toContain('/dev/INSTALL.md#updating-capsule');
+    expect(text).not.toMatch(/doctor --json` with the same launcher and channel flag/);
     expect(text).toContain('~/.capsule/bin/cap setup --json`, then separately `~/.capsule/bin/cap doctor --json');
     expect(text).toContain('更新 cap');
     expect(text).toContain('agent-capsule@next');
