@@ -173,8 +173,9 @@ export async function doubaoChat(expected, probe = false, popupId = null, diagno
     if (code === 429 || /频繁|限流|too many|rate limit|频率/i.test(desc)) return {error:"rateLimited"};
     if (code === 403 || /安全|风控|限制|验证|权限|禁止|denied|forbidden|captcha|verify|blocked/i.test(desc))
       return {error:"access",issue:"denied",code};
-    if (code === 401 || /登录|登陆|鉴权|token|session expired|sign.in|log.in|unauth|authentic/i.test(desc))
+    if (code === 401 || /登录|登陆|session expired|sign.in|log.in|unauthenticated/i.test(desc))
       return {error:"access",issue:"login",code};
+    if (/鉴权|token|unauth|authentic/i.test(desc)) return {error:"access",issue:"denied",code};
     const payload = data?.downlink_body ?? data?.data?.downlink_body ?? data?.data ?? data;
     const found = payload?.pull_singe_chain_downlink_body ?? payload?.pull_single_chain_downlink_body;
     const chain = found?.single_chain ?? found;
@@ -209,8 +210,8 @@ export async function doubaoChat(expected, probe = false, popupId = null, diagno
     if (!selected()) return {error:"page"};
     const result = await getPage(anchor,n);
     if (!selected()) return {error:"page"};
+    if (result.issue === "login") result.document = performance.timeOrigin;
     if (promisedMore && result.issue === "empty") return gap;
-    if (result.issue === "login") return {...result,trialType:type,document:performance.timeOrigin};
     if (result.error) return {...result,trialType:type};
     const {chain} = result;
     if (promisedMore && !chain.messages.length) return gap;

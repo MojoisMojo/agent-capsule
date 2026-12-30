@@ -351,6 +351,7 @@ function skipped(run, service, error) {
     limit:t("Incomplete chat left out of History. Reached the scrolling or time limit", "前文加载达到滚动或时间上限，未写入历史"),
     layout:t("Found message containers but no supported text", "找到了消息区，但未识别出正文"),
     filtered:t("Messages returned without supported visible text. Skipped this chat", "已收到消息，未找到可识别的可见正文，已跳过此会话"),
+    login:t("Sign-in required", "需要登录"),
     denied:t("Check Doubao access or verification before retrying", "请检查豆包的访问权限或验证提示后重试"),
     noRows:t("Doubao returned an empty message list", "豆包返回的消息列表为空"),
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
@@ -784,7 +785,7 @@ async function* collect(run, service) {
     const size = data?.messages && data.client === service.id ? new Blob([JSON.stringify(data)]).size : 0;
     if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
       const reason = incomplete ? data.coverage.reason : size ? "size" : data?.error;
-      const blocked = data?.issue === "denied";
+      const blocked = data?.issue === "login" || data?.issue === "denied";
       skipped(run, service, blocked ? data.issue : data?.issue === "empty" ? "noRows" : reason);
       entry.failed++;
       if (reason === "loading") entry.timeouts = (entry.timeouts || 0) + 1;
