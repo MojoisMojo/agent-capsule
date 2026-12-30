@@ -3,12 +3,12 @@
 import {createHash} from 'node:crypto';
 import {closeSync,fstatSync,ftruncateSync,openSync,readSync,statSync} from 'node:fs';
 import {join} from 'node:path';
-import {jsonLines,writeAll} from './session-io.ts';
-import {humanPreview} from './desktop-text.ts';
-import {codexHasHistoryBase,codexLineageProjectionRows,resolveCodexLineage,type CodexLineage} from './codex-lineage.ts';
-import {codexLocalShell,validateCodexRow} from './codex-rollout.ts';
-import {ClaudeRateLimitBoundary,claudePeripheralKind,validateClaudeRow} from './claude-checkpoint.ts';
-import {callerEffects,type CallerEffect,type CallerCommandContext} from './caller-tools.ts';
+import {jsonLines,writeAll} from '../../session-io.ts';
+import {humanPreview} from '../../desktop-text.ts';
+import {codexHasHistoryBase,codexLineageProjectionRows,resolveCodexLineage,type CodexLineage} from '../../codex-lineage.ts';
+import {codexLocalShell,validateCodexRow} from '../../codex-rollout.ts';
+import {ClaudeRateLimitBoundary,claudePeripheralKind,validateClaudeRow} from '../../claude-checkpoint.ts';
+import {callerEffects,type CallerEffect,type CallerCommandContext} from './tools.ts';
 
 export interface CallerCapture {id:string;nativeCwd:string;workspace?:string;args:string[];expectedCallId?:string}
 type Host='codex'|'claude';

@@ -1,7 +1,7 @@
 import { closeSync, openSync, writeFileSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
-import { boundedJson, fileBuffers, MAX_SESSION_RECORD_BYTES, writeAll } from './session-io.ts';
-import type { Json, RecordValue } from './types.ts';
+import { boundedJson, fileBuffers, MAX_SESSION_RECORD_BYTES, writeAll } from '../session-io.ts';
+import type { Json, RecordValue } from '../types.ts';
 /** Parse one JSON value at a time, retaining at most the current message. */
 class JsonReader {
   private readonly decoder = new StringDecoder('utf8');

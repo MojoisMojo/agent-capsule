@@ -1,8 +1,8 @@
 import type {ToolDialect} from './tool-catalog.ts';
 import type {SourceStamp} from '../session-io.ts';
-import type {CallerCapture} from '../caller-checkpoint.ts';
+import type {CallerCapture} from '../sessions/caller/checkpoint.ts';
 import type {ConversionOptions} from '../dialect-stream.ts';
-import type {CaptureSpool} from '../session-spool.ts';
+import type {CaptureSpool} from '../sessions/spool.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
 import type {RecordValue} from '../types.ts';
 import type {Harness,ReceiverHarness} from './catalog.ts';

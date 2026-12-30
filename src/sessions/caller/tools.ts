@@ -4,10 +4,10 @@
 import {realpathSync,lstatSync} from 'node:fs';
 import {homedir,tmpdir} from 'node:os';
 import {basename,join,resolve,relative,isAbsolute} from 'node:path';
-import {codexShellScript} from './harnesses/codex/shell-trace.ts';
-import {canonicalDirectory} from './worktree-roots.ts';
-import {capsuleHome} from './capsule-paths.ts';
-import {capturesCaller} from './command-verbs.ts';
+import {codexShellScript} from '../../harnesses/codex/shell-trace.ts';
+import {canonicalDirectory} from '../../worktree-roots.ts';
+import {capsuleHome} from '../../capsule-paths.ts';
+import {capturesCaller} from '../../command-verbs.ts';
 
 export type CallerEffect = 'read'|'caller'|'caller-output'|'attempt'|'write'|'unknown';
 type Token={kind:'word'|'separator'|'redirect';value:string};

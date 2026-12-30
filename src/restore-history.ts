@@ -9,7 +9,7 @@ import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {readObservation} from './observation-file.ts';
 import {assertContainedLink} from './paths.ts';
 import {rowsFromFile} from './session-io.ts';
-import type {CaptureSpool} from './session-spool.ts';
+import type {CaptureSpool} from './sessions/spool.ts';
 
 const historyDirectory='capsule-history';
 const maxBytes=512*1024**2,maxEntries=10_000,maxReceiptBytes=4*1024**2;

@@ -9,7 +9,7 @@ import { createZstdDecompress } from './zstd.ts';
 import { assertStamp, fileBuffers, MAX_SESSION_RECORD_BYTES, stamp, writeAll } from './session-io.ts';
 import { projectSession } from './session-projector.ts';
 import type { Harness } from './types.ts';
-import type { CaptureSpool } from './session-spool.ts';
+import type { CaptureSpool } from './sessions/spool.ts';
 
 const [runtime, harness, path, directory, leafId] = process.argv.slice(2);
 globalThis.fetch = Object.assign(

@@ -10,7 +10,7 @@ import {assertStamp,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll,writeJs
 import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
 import {pathSyntax,withinArchive} from './migration-paths.ts';
 import {PeripheralEventLog,peripheralMetadata,versionTier} from './harness-compatibility.ts';
-import type {CaptureSpool} from './session-spool.ts';
+import type {CaptureSpool} from './sessions/spool.ts';
 import type {RecordValue,Json} from './types.ts';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;

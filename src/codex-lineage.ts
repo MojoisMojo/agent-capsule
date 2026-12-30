@@ -15,7 +15,7 @@ import {relocate,scrubCodexRecord} from './paths.ts';
 import {repairCodexReasoningRow} from './harnesses/codex/receiver.ts';
 import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
-import type {CaptureSpool} from './session-spool.ts';
+import type {CaptureSpool} from './sessions/spool.ts';
 import type {FileNode,Image,Json,RecordValue,TreeNode} from './types.ts';
 
 const uuid='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';

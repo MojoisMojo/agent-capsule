@@ -8,7 +8,7 @@ import {captureClaudeSpool,validateClaudeRow} from '../../claude-checkpoint.ts';
 import {claudeFromView} from './import.ts';
 import {claudeProjectDirectory} from '../../claude-transcript.ts';
 import {codexId} from '../../codex-rollout.ts';
-import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';
+import {inspectCallerTail,writeCallerPrefix} from '../../sessions/caller/checkpoint.ts';
 import {claudeTranscripts} from '../session-files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import type {HarnessAdapter,ReceiverLocation} from '../types.ts';

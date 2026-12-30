@@ -6,7 +6,7 @@ import {basename,dirname,join,relative,resolve} from 'node:path';
 import {desktopMessages,humanPreview,sessionTitle} from '../../desktop-text.ts';
 import type {DiscoveredSession} from '../../session-discovery.ts';
 import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,stamp,writeAll} from '../../session-io.ts';
-import {openMessageOutput,type CaptureSpool} from '../../session-spool.ts';
+import {openMessageOutput,type CaptureSpool} from '../../sessions/spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {sessionDirectory,workspaceMissing} from '../../worktree-roots.ts';
 import {markPreviousTurn,markUnanswered,previousTurnNote,questionsOnlyNote,unansweredNote} from '../../save-boundary.ts';

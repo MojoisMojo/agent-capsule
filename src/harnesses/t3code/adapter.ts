@@ -5,7 +5,7 @@ import {dirname,extname,join} from 'node:path';
 import {desktopMessages} from '../../desktop-text.ts';
 import {singleLine} from '../../display-text.ts';
 import {MAX_SESSION_RECORD_BYTES,SessionChangedError,stamp,writeJsonRows} from '../../session-io.ts';
-import type {CaptureSpool} from '../../session-spool.ts';
+import type {CaptureSpool} from '../../sessions/spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {harnessDialects} from '../tool-catalog.ts';

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { captureSessionSpool } from '../src/adapter.ts';
-import { spoolContextFile } from '../src/context-spool.ts';
+import { spoolContextFile } from '../src/sessions/context-spool.ts';
 import { convertSession } from '../src/convert.ts';
 import { convertSessionRows } from '../src/convert-stream.ts';
 import { load, save, saveCaptureRecords } from '../src/image.ts';

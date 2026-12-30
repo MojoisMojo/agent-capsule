@@ -9,7 +9,7 @@ import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {inside} from './paths.ts';
 import {assertStamp, jsonLines, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
-import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
+import {openMessageOutput,type CaptureSpool} from './sessions/spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
 import {PeripheralEventLog,peripheralMetadata,recordExtension,verifiedVersions,versionTier,type NativeExtension} from './harness-compatibility.ts';

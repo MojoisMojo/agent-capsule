@@ -4,7 +4,7 @@ import {appendFileSync,mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,wr
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {selectCaller} from '../src/caller-selection.ts';
-import {writeCallerPrefix} from '../src/caller-checkpoint.ts';
+import {writeCallerPrefix} from '../src/sessions/caller/checkpoint.ts';
 import {codexRecord} from '../src/codex-rollout.ts';
 
 test('without a host UUID only one pending invocation in this project can select its checkpoint',()=>{

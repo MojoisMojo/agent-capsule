@@ -1,10 +1,10 @@
 import {getHarnessAdapter} from './harnesses/registry.ts';
-import type {CallerCapture} from './caller-checkpoint.ts';
+import type {CallerCapture} from './sessions/caller/checkpoint.ts';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Capture, Harness } from './types.ts';
-import type { CaptureSpool } from './session-spool.ts';
+import type { CaptureSpool } from './sessions/spool.ts';
 import { assertStamp, rowsFromFile } from './session-io.ts';
 import {inheritRestoredHistory} from './restore-history.ts';
 

@@ -2,7 +2,7 @@ import {codexCallerLeaf} from './codex-lineage.ts';
 import {homedir} from 'node:os';
 import {getHarnessAdapter,registeredHarnesses} from './harnesses/registry.ts';
 import type {NativeCaller} from './harnesses/types.ts';
-import type {CallerCapture} from './caller-checkpoint.ts';
+import type {CallerCapture} from './sessions/caller/checkpoint.ts';
 import {nativeSessionFiles} from './session-discovery.ts';
 import {rowsFromFile} from './session-io.ts';
 import type {Harness} from './types.ts';

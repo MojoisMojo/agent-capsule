@@ -1,14 +1,14 @@
 import {closeSync,openSync} from 'node:fs';
 import {join} from 'node:path';
-import type { Harness, Json, MessagePosition, RecordValue } from './types.ts';
-import {writeAll} from './session-io.ts';
-import type { SourceStamp } from './session-io.ts';
+import type { Harness, Json, MessagePosition, RecordValue } from '../types.ts';
+import {writeAll} from '../session-io.ts';
+import type { SourceStamp } from '../session-io.ts';
 
 export interface CaptureSpool {
   version: 1;
   harness: Harness;
   harnessVersion: string;
-  nativeExtensions?: import('./harness-compatibility.ts').NativeExtension[];
+  nativeExtensions?: import('../harness-compatibility.ts').NativeExtension[];
   directory: string;
   nativePath: string;
   /** Private staged regular files supplied by the host, separate from the workspace. */
@@ -21,7 +21,7 @@ export interface CaptureSpool {
   workspaceReferences?:{turn:number;path:string}[];
   leafId?: string;
   sourceStamp: SourceStamp;
-  sourceDependencies?: import('./codex-lineage.ts').CodexSourceDependency[];
+  sourceDependencies?: import('../codex-lineage.ts').CodexSourceDependency[];
   preSanitizedRedactions?: number;
   memory: {
     payload: 'bounded-records';
