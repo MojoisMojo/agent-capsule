@@ -147,3 +147,13 @@ Install the capsule-recap skill from agentcapsule/recap on GitHub and guide me t
 </p>
 
 Agent Capsule is an independent community project unaffiliated with the client vendors. [MIT license](LICENSE) · [Benchmark data license](benchmark/context-bench/LICENSE) · [Attribution](benchmark/NOTICE.md)
+
+## Contributors
+
+Thank you to everyone who develops and tests Agent Capsule or designs the [website](https://github.com/agentcapsule/capsule-landing).
+
+[![Agent Capsule contributors](https://contributors-img.web.app/image?repo=agentcapsule/agent-capsule&max=105&columns=15)](https://github.com/agentcapsule/agent-capsule/graphs/contributors)
+
+### [Capsule Recap](https://github.com/agentcapsule/recap) contributors
+
+[![Capsule Recap contributors](https://contributors-img.web.app/image?repo=agentcapsule/recap&max=105&columns=15)](https://github.com/agentcapsule/recap/graphs/contributors)
