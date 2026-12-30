@@ -8,7 +8,6 @@ import {createHash} from 'node:crypto';
 import {receiveBrowser} from '../src/history/receive-browser.ts';
 import {importHistory,exportHistory} from '../src/history/transfer.ts';
 import {historyStatus} from '../src/history/status.ts';
-import {exportWebRecap} from '../src/history/web-recap.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {planTree} from '../src/tree.ts';
 import {DatabaseSync} from '../src/sqlite.ts';
@@ -129,31 +128,6 @@ test('Doubao web keeps dated and undated turns separate from office files across
   const html=join(root,'MyActivity.html');
   writeFileSync(html,'<div>unrelated</div>');
   await expect(importHistory(html,false,home,'doubao-web')).rejects.toThrow('.capchat');
-});
-
-test('Recap projects only timed prompts from one website without changing the local scan',async()=>{
-  save({...sample('doubao-web'),messages:[{role:'user',text:'No time'},{role:'user',text:'Day only',postedOn:'2026-01-01'}]});
-  await importHistory(file,false,home);
-  expect(()=>exportWebRecap('doubao-web',home)).toThrow('No timestamped');
-  const current=join(home,'history','manifest.json');
-  writeFileSync(current,'local scan');
-  const timed={role:'user',text:'Visible prompt',postedAt:'2026-01-02T00:00:00.000Z'};
-  const full={...sample('doubao-web'),conversation:'b'.repeat(64),title:'Omitted title',messages:[
-    timed,{...timed,role:'assistant',text:'Omitted answer'},{role:'user',text:'No date'}]};
-  for(const data of [{...full,client:'chatgpt'}, {...full,messages:[timed]}, full]){
-    save(data);
-    await importHistory(file,true,home);
-  }
-  const receipt=exportWebRecap('doubao-web',home);
-  expect(receipt).toMatchObject({prompts:1,client:'doubao-web',encrypted:false});
-  const output=join(receipt.directory,'history');
-  const manifest=JSON.parse(readFileSync(join(output,'manifest.json'),'utf8'));
-  expect(manifest).toMatchObject({version:1,selected:['doubao-web'],sessions:[{harness:'doubao-web',count:1}]});
-  expect(JSON.stringify(manifest)).not.toMatch(/Omitted|Visible prompt/);
-  expect(JSON.parse(readFileSync(join(output,manifest.sessions[0].path),'utf8')))
-    .toMatchObject({role:'user',text:timed.text,time:timed.postedAt});
-  expect(readFileSync(current,'utf8')).toBe('local scan');
-  expect(planTree(receipt.directory,10,'workspace').excluded).toContainEqual({path:'history',reason:'private-history'});
 });
 
 test('browser import rejects unknown clients, roles, broken and empty previews',async()=>{

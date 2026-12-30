@@ -86,7 +86,6 @@ export function chatHelp(harness:'pi'|'dsh',all=false):string{
     '  /cap recall import <file> --harness deepseek · Import a DeepSeek web ZIP or conversations.json',
     '  /cap recall import <file> --harness <office-client> · Read a selected transcript',
     '  /cap recall --harness doubao-web · Collect Doubao chats in the browser extension',
-    '  /cap recall export --recap --harness doubao-web · Prepare a local Recap snapshot',
     '  /cap recall export --harness <client,...> [--profile ID] [--index] [-o office.hcapsule]',
     '  /cap recall agentsview <chatgpt|gemini> <sessions.db> · Import from AgentsView',
     workflowHelp.split('\n').slice(6).join('\n'),
@@ -155,7 +154,7 @@ function parse(text:string){
     'include-internal':{type:'boolean'},'estimate-cas':{type:'boolean'},'large-file-bytes':{type:'string'},
     'no-tool-rewrite':{type:'boolean'},'target-tools':{type:'string'},'isolated-state':{type:'boolean'},
     here:{type:'boolean'},'in-place':{type:'boolean'},output:{type:'string',short:'o'},out:{type:'string'},
-    index:{type:'boolean'},recap:{type:'boolean'},base:{type:'string'},input:{type:'string',short:'i'},
+    index:{type:'boolean'},base:{type:'string'},input:{type:'string',short:'i'},
   }});
   for(const token of tokens){
     if(token.kind!=='option'||(token.name!=='ref'&&token.name!=='tag'))continue;
@@ -180,7 +179,7 @@ function parse(text:string){
     grep:['sessions'],'include-internal':['sessions','history'],
     limit:['sessions','save','history'],recent:['save'],force:['save','export','import','image'],all:['sessions','help'],
     ...Object.fromEntries(['estimate-cas','large-file-bytes'].map(key=>[key,['plan']])),
-    output:['save','export','recall'],'on-conflict':['load','recall'],index:['recall'],recap:['recall'],out:['save','export'],base:['save','export'],
+    output:['save','export','recall'],'on-conflict':['load','recall'],index:['recall'],out:['save','export'],base:['save','export'],
     ...Object.fromEntries(['here','in-place','isolated-state'].map(key=>[key,['load','move']])),
     ...Object.fromEntries(['target-tools','no-tool-rewrite'].map(key=>[key,['load','move','migrate']])),
   };
@@ -217,8 +216,7 @@ export async function chatCommand(text:string,host:ChatHost):Promise<string>{
   }
   if(action==='recall'){
     checkRecallSelectors(tokens);
-    if(values.recap && args[0]!=='export')throw new Error('Use /cap recall export --recap --harness doubao-web.');
-    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='recap'||key==='harness'||key==='profile')){
+    if(args.length && Object.keys(values).every(key=>key==='output'||key==='on-conflict'||key==='index'||key==='harness'||key==='profile')){
       if(values.output)values.output=path(values.output);
       if(args[0]==='import' && args[1])args[1]=inputFile(args[1]);
       if(args[0]==='agentsview' && args[2])args[2]=inputFile(args[2]);

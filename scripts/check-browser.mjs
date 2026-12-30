@@ -306,7 +306,6 @@ try{
   assert.equal(doubaoHit.title,'合成会话');
   assert.deepEqual(webCli('history','--session',doubaoHit.id).items.map(m=>m.text),['合成提问','答复','没有日期']);
   assert.equal(webCli('history','--status','--year','2026').annual.clients['doubao-web'].messages,1);
-  assert.equal(webCli('recall','export','--recap','--harness','doubao-web').prompts,1);
   await doubaoPage.evaluate('document.getElementById("finish").click()');
   await send('Target.closeTarget',{targetId:doubaoPage.targetId});
   console.log('Doubao sidebar scope, overlapping pages, dates, titles and History passed');

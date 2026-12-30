@@ -61,7 +61,7 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
   else if(command==='recall'&&argument==='diagnose-web')allowed=[];
   else if(command==='recall'&&has('web'))allowed=['web','on-conflict'];
   else if(command==='recall'&&argument==='import')allowed=['harness','on-conflict'];
-  else if(command==='recall'&&argument==='export')allowed=has('recap')?['harness','recap']:['harness','profile','output','index'];
+  else if(command==='recall'&&argument==='export')allowed=['harness','profile','output','index'];
   if(!allowed && !['transport-stdio','grab','hub','clone','sync','migrate','preflight-external'].includes(command))
     throw new CliUsageError('Unknown command '+command);
   const maintenance=argument==='gc'?['dry-run','prune-incoming']:argument==='unlock'?['force-unknown']:[];
@@ -90,7 +90,6 @@ function cliOptions(){
   options['all-hosts']={type:'boolean'};
   for(const key of numberedFlags)options[key]={type:'string'};
   options.index={type:'boolean'};
-  options.recap={type:'boolean'};
   options.status={type:'boolean'};
   for(const key of lookupStrings)options[key]={type:'string'};
   options.include={type:'string',multiple:true,short:'I'};

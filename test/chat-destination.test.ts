@@ -138,9 +138,7 @@ test('chat accepts the Doubao selector for history only',async()=>{
     writeFileSync(join(f.target,'web.capchat'),JSON.stringify({format:'capsule.browser.v1',client:'doubao-web',
       conversation:'b'.repeat(64),messages:[{role:'user',text:'合成网页提问',postedAt:'2026-03-04T05:06:07.000Z'}]}));
     expect(await run('recall import @web.capchat --harness doubao-web')).toContain('Imported 1 sessions');
-    expect(await run('recall export --recap --harness doubao-web')).toContain('Timestamped prompts · 1');
-    await expect(run('recall export --recap --harness doubao')).rejects.toThrow('one web client');
-    await expect(run('recall --recap --harness doubao-web')).rejects.toThrow('recall export');
+    expect(await run('history --harness doubao-web --role user')).toContain('合成网页提问');
   }finally{release();f.close();}
 });
 

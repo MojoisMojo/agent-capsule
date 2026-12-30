@@ -9,7 +9,6 @@ import {displayText} from '../cli-ui.ts';
 import {readObservation} from '../observation-file.ts';
 import {canBrowse,collectHistory,exportDirectory,prepareSession,recoverInterruptedHistory,sourceCoverage,withHistory} from './collect.ts';
 import {harnessScope,selectedProfile} from './harness-scope.ts';
-import {exportWebRecap} from './web-recap.ts';
 import {webSnapshot} from './web-archive.ts';
 import {needsPreviewIndex,webDateIndex} from './web-dates.ts';
 import {indexName} from './index.ts';
@@ -93,7 +92,7 @@ export async function exportHistory(path:string|undefined,workspace:string,home=
     return true;
   }
   function* indexed(db?:DatabaseSync){
-    yield* webSnapshot(home,selected.web,{active:db,coverage:web});
+    yield* webSnapshot(home,selected.web,db,web);
     if(indexedOffices.length)yield* officeArchive(home,indexedOffices,profileId,db,fresh);
   }
   function* local(accept?:(row:SourceResult)=>void,db?:DatabaseSync){
@@ -150,7 +149,7 @@ export async function upgradeBrowserHistory(home=capsuleHome()){
   if(!lstatSync(join(home,'history',indexName),{throwIfNoEntry:false}))return;
   await withHistory(home,async(_root,_folder,_started,index)=>{
     if(!needsPreviewIndex(index.db))return;
-    webDateIndex(index.db,()=>webSnapshot(home,webClients,{active:index.db})).reconcile();
+    webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db)).reconcile();
     index.finish();
   });
 }
@@ -181,7 +180,7 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         const piBranch=result.harness==='pi' && result.linkedParent;
         let file=prepareSession(folder,source,result);
         const web=isWebClient(result.harness);
-        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,webClients,{active:index.db}));
+        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db));
         const existing=index.existing(file.entry);
         // The same alternate may belong to two kept versions. Deduplicate
         // within its owner, not against a different version's identical text.
@@ -285,10 +284,6 @@ export async function importHistory(file:string,keepBoth=false,home=capsuleHome(
 export async function transferHistory(args:string[],values:Record<string,unknown>,cwd:string){
   const [action,file]=args;
   const allowed=(...keys:string[])=>Object.keys(values).every(k=>k==='json'||keys.includes(k));
-  if(action==='export' && args.length===1 && values.recap===true && allowed('recap','harness')){
-    if(!isWebClient(values.harness))throw new Error('Choose one web client, e.g. cap recall export --recap --harness doubao-web.');
-    return exportWebRecap(values.harness);
-  }
   if(action==='export' && args.length===1 && allowed('index','output','harness','profile')){
     const output=values.output===undefined?undefined:String(values.output);
     return exportHistory(output,cwd,undefined,undefined,values.index===true,String(values.harness??'all'),values.profile);
@@ -316,10 +311,6 @@ export async function transferHistory(args:string[],values:Record<string,unknown
 
 export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>,command='cap'){
   const chat=command==='/cap';
-  if(receipt.action==='recap')return [
-    'Recap snapshot · '+receipt.client+' · Timestamped prompts · '+receipt.prompts+' · Private and unencrypted.',
-    'Use this folder for Recap: '+displayText(receipt.directory),
-  ].join('\n');
   if(receipt.action==='export'){
     const local=receipt.history?.sources[0];
     const kind=!receipt.clients?'local':receipt.clients.every(isOfficeSelector)?'indexed office':'selected';

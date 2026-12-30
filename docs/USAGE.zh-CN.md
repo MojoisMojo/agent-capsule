@@ -187,7 +187,7 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 扩展、来源菜单直接回车和 `cap recall --harness all` 默认选中 ChatGPT、Gemini 和豆包。只想收集**豆包网页版**时，单独选择 `doubao-web`。豆包工作和 CLI 文件继续用 `doubao` 导入。
 
-收集完成后，用 `cap history --harness doubao-web` 检索。要做回顾，运行 `cap recall export --recap --harness doubao-web`，把显示的目录交给 Recap。这个独立的明文快照只包含 History 中该网站历年有明确发言时刻的用户提问，可在 Recap 里选自然年。最近一次本机或 SSH 扫描清单保持不变。
+收集完成后，用 `cap history --harness doubao-web` 检索。
 
 #### Chrome、Chromium、Edge 和 Brave
 

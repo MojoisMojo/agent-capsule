@@ -187,7 +187,7 @@ Both methods support `--web-range`. The default, `since`, collects all visible s
 
 The extension, the default source selection and `cap recall --harness all` include ChatGPT, Gemini and Doubao. To collect only **Doubao web**, select just `doubao-web`. Use `doubao` for Doubao Work and CLI files.
 
-After collection, search with `cap history --harness doubao-web`. To prepare a review, run `cap recall export --recap --harness doubao-web` and give the displayed folder to Recap. This separate, unencrypted snapshot contains only user prompts with a known time from that website across all years in History. Choose the calendar year in Recap. The last local or SSH scan stays unchanged.
+After collection, search with `cap history --harness doubao-web`.
 
 #### Chrome, Chromium, Edge and Brave
 
