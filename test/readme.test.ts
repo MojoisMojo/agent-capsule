@@ -75,15 +75,26 @@ test('the standalone skill ships with the CLI and can be imported without a nati
   expect(skill).toContain('cap recall --local --harness pi-roam --json');
   expect(skill).not.toMatch(/~\/\.capsule|BypassSandbox|sandbox_permissions/);
   for(const content of [skill,historyGuide,guide])expect(content).not.toContain('skills/codex/recall');
+  const globalCopy='~/.config/agents/skills/agent-capsule/';
+  const projectCopy='.agents/skills/agent-capsule/';
+  const fallback=agents.split('\n').find(line=>line.includes(globalCopy));
+  expect(fallback).toMatch(/without skill support.*default.*~\/\.config.*project-only.*\.agents\/skills.*#5-report-back/i);
+  expect(fallback).toContain('`'+projectCopy+'`');
+  for(const file of ['docs/USAGE.md','docs/USAGE.zh-CN.md']){
+    const manual=readFileSync(join(project,file),'utf8');
+    for(const path of [globalCopy,projectCopy])expect(manual).toContain('`'+path+'`');
+  }
   const work=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'skill-import-'));
   try{
-    const dest=join(work,'agent-capsule');
-    cpSync(join(project,'skills','agent-capsule'),dest,{recursive:true});
-    const entry=readFileSync(join(dest,'SKILL.md'),'utf8');
-    expect(entry).toBe(skill);
-    const link=entry.match(/\[the Recall guide\]\(([^)]+)\)/)?.[1];
-    expect(link).toBe('recall/README.md');
-    expect(readFileSync(join(dest,link!),'utf8')).toBe(historyGuide);
+    const destinations=[join(work,'agent-capsule'),join(work,'home',globalCopy.slice(2)),join(work,'project',projectCopy)];
+    for(const dest of destinations){
+      cpSync(join(project,'skills','agent-capsule'),dest,{recursive:true});
+      const entry=readFileSync(join(dest,'SKILL.md'),'utf8');
+      expect(entry).toBe(skill);
+      const link=entry.match(/\[the Recall guide\]\(([^)]+)\)/)?.[1];
+      expect(link).toBe('recall/README.md');
+      expect(readFileSync(join(dest,link!),'utf8')).toBe(historyGuide);
+    }
   }finally{rmSync(work,{recursive:true,force:true});}
 });
 

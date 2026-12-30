@@ -55,7 +55,7 @@ Verify the installed version with `cap --version --json` using the selected laun
 
 For a CLI-only install, skip client setup and [report the result](#5-report-back).
 
-Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. For clients without a dedicated integration, skip global setup and follow the [generic Skill setup instructions](#other-agents).
+Prefer the client’s dedicated Capsule Skill, plugin or command, as in Codex, Claude Code, Antigravity, DeepSeek Harness and Pi. For clients without a dedicated integration, skip `cap setup` and follow the [generic Skill setup instructions](#other-agents).
 
 Setup can upgrade older enabled plugins to the CLI version. Check existing versions first, get approval once for any upgrades and preserve disabled plugins.
 
@@ -64,14 +64,14 @@ Setup can upgrade older enabled plugins to the CLI version. Check existing versi
 
 ### Other agents
 
-If the client cannot load Skills, skip Skill installation and [report that the CLI is ready](#5-report-back).
+Use `skills/agent-capsule/` from the installed package. Keep the relative paths of `SKILL.md` and `recall/README.md`. If either file is missing, take the same folder from the `dev` branch of `agentcapsule/agent-capsule` on GitHub. Keep the selected CLI version.
 
-1. Use `skills/agent-capsule/` from the installed package. It contains `SKILL.md` and `recall/README.md`. If either file is missing, take the same folder from the `dev` branch of `agentcapsule/agent-capsule` on GitHub. Keep the selected CLI version.
-2. Check which copy the client loads. For an existing Skill, including an older single-file copy, use the original installer or update the same location with approval. Preserve custom files and symlinks.
-3. Use the client’s installer and the requested scope. For manual setup, import the folder or copy it into a skills directory confirmed by the client or user. Keep the relative paths. For a single-file importer, use `SKILL.md` alone.
-4. After reload, verify the active `agent-capsule` entry and, for a folder install, open its adjacent guide. A new copy in a different directory can be hidden by an older one.
+When updating, locate the existing copy in the requested scope. Use the original installer or update the same location with approval. Preserve custom files and symlinks.
 
-[Report what works](#5-report-back). Use the verified CLI in this conversation even if installation is blocked or pending reload. Native session access requires separate client support.
+- **With Skill support**, use the client’s installer and the requested scope. For manual setup, import the folder or copy it into a skills directory confirmed by the client or user. For a single-file importer, use `SKILL.md` alone. After reload, verify the active `agent-capsule` entry. For folder installs, open its adjacent guide. [Report what works](#5-report-back).
+- **Without Skill support**, save one copy of the folder so you can read `SKILL.md` directly. Default to `~/.config/agents/skills/agent-capsule/`. If the user requests a project-only install, use `.agents/skills/agent-capsule/` at the project root instead. Verify both files and [report the CLI version and folder path](#5-report-back).
+
+Use the verified CLI in this conversation even if installation is blocked or pending reload. Native session access requires separate client support.
 
 ## 4. Verify the result
 

@@ -26,7 +26,11 @@
 
 客户端支持 Skill 时，可以让 Agent 安装[通用 Skill](../skills/agent-capsule)。手动导入时，把 [SKILL.md](../skills/agent-capsule/SKILL.md) 和 [recall/README.md](../skills/agent-capsule/recall/README.md) 按原目录结构放在 `agent-capsule/` 下，用客户端的导入功能安装，或复制到它指定的技能目录。只支持单文件导入时，选 `SKILL.md` 即可。已有旧版时，沿用原来的安装方式和目录更新，保留自定义文件。
 
-按需重新加载，在新对话的技能列表中确认 `agent-capsule`，再问「帮我查一下本机的 Agent Capsule 版本」验证它能调用 cap。
+按需重新加载，在新对话的技能列表中确认 `agent-capsule`。
+
+客户端不支持 Skill 时，Agent 默认把两份文档保存在 `~/.config/agents/skills/agent-capsule/`。如果你指定只装在当前项目，则保存在项目根目录下的 `.agents/skills/agent-capsule/`。新对话里可以让 Agent 直接读取其中的 `SKILL.md`。
+
+要验证 Agent 能否调用 cap，问它「帮我查一下本机的 Agent Capsule 版本」。
 
 ### 在终端里
 

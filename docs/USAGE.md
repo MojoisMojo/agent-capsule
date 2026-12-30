@@ -26,7 +26,11 @@ Any agent that can run cap locally can [collect and search chats](#find-past-cha
 
 If your client supports skills, ask your agent to install the [generic skill folder](../skills/agent-capsule). To import it yourself, keep [SKILL.md](../skills/agent-capsule/SKILL.md) and [recall/README.md](../skills/agent-capsule/recall/README.md) together under `agent-capsule/`. Use your client’s import tool or its documented skills directory. For a single-file importer, choose `SKILL.md`. To upgrade, use the same installer and location as before. Keep any custom files.
 
-Reload if needed. In a new conversation, check that the client lists `agent-capsule`, then ask “Which version of Agent Capsule is installed on this computer?” to verify command access.
+Reload if needed. In a new conversation, check that the client lists `agent-capsule`.
+
+If your client cannot load skills, the agent saves both files in `~/.config/agents/skills/agent-capsule/` by default. For a project-only install, it uses `.agents/skills/agent-capsule/` at the project root instead. In a new conversation, you can ask the agent to read `SKILL.md` from that folder.
+
+To verify command access, ask “Which version of Agent Capsule is installed on this computer?”
 
 ### In a terminal
 
