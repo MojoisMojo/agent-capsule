@@ -270,7 +270,8 @@ try{
     '<a hidden href="/chat/13">Hidden</a><a href="/work/123">Work</a></div>'+
     '<main><a href="/chat/14">Message link</a></main>';
   mock[doubao+'/chat/'+longId]=mock[doubao+'/chat/'];
-  const endpoint=doubao+'/im/chain/single?aid=497858&device_platform=web&version_code=20800';
+  const endpoint=doubao+'/im/chain/single?aid=497858&device_platform=web&version_code=20800&doubao_device_platform=web'+
+    '&real_aid=497858&pkg_type=release_version&samantha_web=1&web_platform=browser&use-olympus-account=1';
   const pages=[];
   mock[endpoint]=request=>{
     assert.equal(request.method,'POST');
@@ -508,6 +509,7 @@ try{
     };</script>`;
   mock['https://gemini.google.com/app']=`<nav><a href="/app/${marker}">${marker}</a>
     <a href="/u/2/app/other">Other</a><div hidden><a href="/app/no">Hidden</a></div></nav>`;
+  mock[doubao+'/chat/']='<div data-testid="flow_chat_sidebar"><a href="/chat/123">Example</a></div>';
   const diag=await createPage(diagnostic.url);
   await waitFor(diag,'!!document.getElementById("sidebarLog")',320);
   const fileLog=join(root,'capsule-sidebar.json');
@@ -516,7 +518,7 @@ try{
   assert.doesNotMatch(rawLog,/private-unique|https?:|chrome-extension:|[a-f0-9]{32}|[a-p]{32}/);
   const log=JSON.parse(rawLog);
   assert.equal(log.mode,'diagnose');
-  assert.deepEqual(log.sites.map(s=>[s.site,s.found,s.reason]),[['chatgpt',11,'settled'],['gemini',1,'settled']]);
+  assert.deepEqual(log.sites.map(s=>[s.site,s.found,s.reason]),[['chatgpt',11,'settled'],['gemini',1,'settled'],['doubao-web',1,'settled']]);
   assert.ok(log.sites[0].samples.some(point=>point.found===10&&point.recheck));
   assert.ok(log.sites[1].samples.some(point=>point.hidden>0&&point.otherAccount>0));
   assert.equal(navigated,false);
@@ -524,16 +526,16 @@ try{
   assert.equal(await fetch(diagnostic.url).then(()=>false,()=>true),true);
   // A paused diagnostic still closes its read-only ticket before offering
   // the log. No ZIP or archive action can use this receiver.
-  await diag.evaluate('for (const site of ["chatgpt","gemini"]) localStorage.setItem("capsule.retryAfter."+site,String(Date.now()+60000))');
+  await diag.evaluate('for (const site of ["chatgpt","gemini","doubao-web"]) localStorage.setItem("capsule.retryAfter."+site,String(Date.now()+60000))');
   await send('Target.closeTarget',{targetId:diag.targetId});
   const pausedCheck=webCli('recall','diagnose-web').browser;
   const pausedDiag=await createPage(pausedCheck.url);
   await waitFor(pausedDiag,'!!document.getElementById("sidebarLog")');
   const reasons=await pausedDiag.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json()).then(log=>log.sites.map(s=>s.reason))');
-  assert.deepEqual(reasons,['rateLimited','rateLimited']);
+  assert.deepEqual(reasons,['rateLimited','rateLimited','rateLimited']);
   assert.equal(await pausedDiag.evaluate('document.querySelector("#exports")===null'),true);
   assert.equal(await fetch(pausedCheck.url).then(()=>false,()=>true),true);
-  await pausedDiag.evaluate('for (const site of ["chatgpt","gemini"]) localStorage.removeItem("capsule.retryAfter."+site)');
+  await pausedDiag.evaluate('for (const site of ["chatgpt","gemini","doubao-web"]) localStorage.removeItem("capsule.retryAfter."+site)');
   await send('Target.closeTarget',{targetId:pausedDiag.targetId});
   console.log('Sidebar-only diagnostic, late pagination, automatic download and privacy passed');
   await send('Extensions.uninstall',{id:jobId});
@@ -995,6 +997,9 @@ try{
   cpSync(join(root,'.config','google-chrome','NativeMessagingHosts',host),join(nativeDir,host));
   const auto=await createPage('chrome-extension://'+id+'/auto.html');
   await waitFor(auto,'document.getElementById("sources")?.disabled===false');
+  const selectedSites='Array.from(document.querySelectorAll(".sites input:checked"),e=>e.id)';
+  assert.deepEqual(await auto.evaluate(selectedSites),['chatgpt','gemini','doubao-web']);
+  await auto.evaluate('document.getElementById("doubao-web").click()');
   const ready=await auto.evaluate('chrome.runtime.sendNativeMessage("com.agentcapsule.history",{format:"capsule.browser.ping.v1"}).catch(e=>e.message)');
   assert.deepEqual(ready,{ready:true});
   const base='https://chatgpt.com/c/';
@@ -1050,7 +1055,7 @@ try{
   assert.equal(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.chatgpt.import")'),null);
   assert.ok(await auto.evaluate('localStorage.getItem("capsule.checkpoint.v2.gemini.import")'));
   console.log('One-click file mode passed');
-  // The remembered shortcut runs only for the clicked site. A reload of
+  // Narrow the default selection to the site with a remembered destination. A reload of
   // the progress tab cannot repeat a collection or a download.
   await chat.call('Page.navigate',{url:base+'first'});
   await waitFor(chat,'document.body?.innerText.includes("automatic first")');
@@ -1058,6 +1063,9 @@ try{
   await pause(200);
   await send('Target.activateTarget',{targetId:chat.targetId});
   await shortcut.evaluate('import("./popup.js?quick").then(()=>true)');
+  assert.deepEqual(await shortcut.evaluate(selectedSites),['chatgpt','gemini','doubao-web']);
+  await shortcut.evaluate('document.getElementById("gemini").click(); document.getElementById("doubao-web").click()');
+  assert.deepEqual(await shortcut.evaluate(selectedSites),['chatgpt']);
   assert.equal(await shortcut.evaluate('document.getElementById("destination").value'),'download');
   assert.equal(await shortcut.evaluate('document.getElementById("range").value'),'all');
   assert.equal(await shortcut.evaluate('document.getElementById("manual").hidden'),true);

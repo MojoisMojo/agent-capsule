@@ -24,7 +24,7 @@ Your agent checks existing installations and asks before upgrading. Follow the c
 
 ## In Agent
 
-Start a new chat and ask “Use cap to collect chats on this computer.” The reply lists the coding and office clients included and the number of local office accounts. Try “Did we see this timeout in another project? What fixed it?” On a desktop, open the optional link within five minutes to include ChatGPT and Gemini web chats.
+Start a new chat and ask “Use cap to collect chats on this computer.” The reply lists the coding and office clients included and the number of local office accounts. Try “Did we see this timeout in another project? What fixed it?” On a desktop, open the optional link within five minutes to include ChatGPT, Gemini and Doubao web chats.
 
 In DSH Desktop, select a capsule with **+ → File** or drag it into the composer. Ask “Use cap to restore this capsule to a new folder.” In DSH Web, give the file location on the machine running DSH.
 

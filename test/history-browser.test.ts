@@ -654,7 +654,8 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       expect(page).toContain('Return to your chat');
       expect(page).not.toContain('cap recall');
       expect(existsSync(marker)).toBeFalse();
-      expect(await post('/claim').then(r=>r.json())).toMatchObject({sites:['chatgpt','gemini']});
+      expect(page).toContain('Doubao (Web)');
+      expect(await post('/claim').then(r=>r.json())).toMatchObject({sites:['chatgpt','gemini','doubao-web']});
     }finally{await post('/done');}
   }
 },20000);
@@ -667,7 +668,7 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
   const result=run();
   expect(result.status,result.stderr).toBe(0);
   const {browser}=JSON.parse(result.stdout);
-  expect(browser).toMatchObject({diagnose:true,opened:false,sites:['chatgpt','gemini']});
+  expect(browser).toMatchObject({diagnose:true,opened:false,sites:['chatgpt','gemini','doubao-web']});
   const url=new URL(browser.url);
   const manifest=JSON.parse(readFileSync(join(browser.directory,'manifest.json'),'utf8'));
   const id=createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32)
@@ -676,7 +677,7 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
   const post=(path:string)=>fetch(new URL(path,url),{method:'POST',
     headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
   try{
-    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini']});
+    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini','doubao-web']});
     for(const path of ['/import','/export','/zip/chatgpt','/zip/gemini'])expect((await post(path)).status).toBe(403);
     expect(existsSync(join(home,'history'))).toBeFalse();
   }finally{await post('/done');}

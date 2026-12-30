@@ -5,7 +5,7 @@ import {isHarness,type Harness} from '../harnesses/catalog.ts';
 interface Capabilities {
   local?:'default'|'profile';
   ssh?:true;
-  browser?:true|'opt-in';
+  browser?:true;
   safari?:true;
   file?:'web'|'transcript';
 }
@@ -15,7 +15,7 @@ const desktop = {local:'profile',file:'transcript'} as const;
 const browser = {browser:true,safari:true,file:'web'} as const;
 const clients = {
   pi:machine, dsh:machine, codex:machine, claude:machine, antigravity:machine,
-  chatgpt:browser, gemini:browser, deepseek:{file:'web'}, 'doubao-web':{browser:'opt-in'},
+  chatgpt:browser, gemini:browser, deepseek:{file:'web'}, 'doubao-web':{browser:true},
   workbuddy:desktop, qwenwork:desktop, dumate:desktop,
   'doubao-work':{file:'transcript'}, 'doubao-cli':{file:'transcript'},
 } as const satisfies Record<string,Capabilities>;
@@ -26,7 +26,7 @@ type Matching<T>={[K in Client]:Catalog[K] extends T ? K : never}[Client];
 const ids=Object.keys(clients) as Client[];
 export type HistoryClient=Harness|Client;
 export type WebFileClient=Matching<{file:'web'}>;
-export type WebClient=Matching<{browser:true|'opt-in'}>;
+export type WebClient=Matching<{browser:true}>;
 export type SafariClient=Matching<{safari:true}>;
 export type WebHistoryClient=WebClient|WebFileClient;
 export type OfficeClient=Matching<{file:'transcript'}>;
@@ -50,7 +50,7 @@ export function isProfileClient(id:unknown):id is ProfileClient{
   return capabilities(id)?.local==='profile';
 }
 export function isWebClient(id:unknown):id is WebClient{
-  return !!capabilities(id)?.browser;
+  return capabilities(id)?.browser===true;
 }
 export function isSafariClient(id:unknown):id is SafariClient{
   return capabilities(id)?.safari===true;
@@ -69,7 +69,7 @@ export const historyReaders=ids.filter(isReader);
 export const desktopReaders=ids.filter(isProfileClient);
 export const localReaders=[...historyReaders,...desktopReaders];
 export const webClients=ids.filter(isWebClient);
-export const defaultWebClients=webClients.filter(id=>clients[id].browser===true);
+export const defaultWebClients=webClients;
 export const webFileClients=ids.filter(acceptsWebFile);
 export const webHistoryClients=ids.filter(isWebHistoryClient);
 

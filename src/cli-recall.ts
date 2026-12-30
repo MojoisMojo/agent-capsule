@@ -7,7 +7,7 @@ import {terminalAnswer,promptChoice} from './cli-confirm.ts';
 import {byteSize} from './cli-progress.ts';
 import {clip,displayText,theme,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
-import {defaultWebClients,webFileClients,isWebClient,type WebFileClient,localReaders,isProfileClient,officeName} from './history/clients.ts';
+import {acceptsWebFile,webFileClients,isWebClient,type WebFileClient,localReaders,isProfileClient,officeName} from './history/clients.ts';
 import {harnessCatalog} from './harnesses/catalog.ts';
 import {desktopAvailable,webRanges,isWebRange,type WebRange} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
@@ -24,17 +24,16 @@ export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),deskto
       (chinese?'仅有无日期消息':'Only undated messages');
     return {label:'ZIP · '+webNames[client]+' · '+state,client};
   });
-  // Append opt-in sites after file-only sources to preserve existing numbers.
+  // Keep browser-only sites after file-only sources to preserve menu numbers.
   const local=localReaders.map(reader=>({reader,label:isProfileClient(reader)?officeName(reader,chinese):harnessCatalog[reader].displayName}));
   const browser=desktop?webClients.map(reader=>({reader,label:webSource(reader,chinese)})):[];
   return [...hosts.map(host=>({label:'SSH · '+host,host})),...services.filter(s=>isWebClient(s.client)),
-    ...local,...browser.filter(s=>defaultWebClients.includes(s.reader)),...services.filter(s=>!isWebClient(s.client)),
-    ...browser.filter(s=>!defaultWebClients.includes(s.reader))];
+    ...local,...browser.filter(s=>acceptsWebFile(s.reader)),...services.filter(s=>!isWebClient(s.client)),
+    ...browser.filter(s=>!acceptsWebFile(s.reader))];
 }
 
 function defaultSources(choices:ReturnType<typeof recallChoices>){
-  return choices.filter(entry=>'reader' in entry)
-    .filter(({reader})=>!isWebClient(reader) || defaultWebClients.includes(reader));
+  return choices.filter(entry=>'reader' in entry);
 }
 
 export function recallSelection(choices:ReturnType<typeof recallChoices>,numbers:Iterable<number>){
@@ -46,7 +45,7 @@ export function recallSelection(choices:ReturnType<typeof recallChoices>,numbers
     else if('reader' in choice)readers.push(choice.reader);
     else web.push(choice.client);
   }
-  // SSH, file imports and opt-in sites require an explicit selection.
+  // SSH and file imports require an explicit selection.
   if(!readers.length){
     if(hosts.length)readers.push(...localReaders);
     else if(!web.length)for(const choice of defaultSources(choices))readers.push(choice.reader);

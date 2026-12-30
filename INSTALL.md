@@ -163,7 +163,7 @@ For a requested collection, lookup or year-end letter, use the verified CLI or t
 - For a year-end letter, use `cap history --status --year YYYY --json` if listed in `cap history --help`. On older versions, filter searches with `--since` January 1 and `--until` the following January 1 (exclusive). Sample the selected sources across months. After an import or a skip, finish the letter using available records and mention any gaps.
 - On a desktop, use an approved shell that lets the browser receiver stay alive. Include any optional `browser.url` in the same reply with its five-minute lifetime. Continue without waiting for an optional import.
 - For office apps or bulk web collection, check `cap recall --help --all` for `--harness` and the requested sources. On older releases, offer a supported file import or the [release with the requested feature](#1-choose-the-release-and-host).
-- For supported web sites, run `cap recall --harness chatgpt,gemini --json` with the Chromium extension or `cap recall --safari --harness chatgpt,gemini --json` on a Mac with `--safari` support. Narrow the site list as requested. Add `--web-range year` for the past 12 months when listed. A `waiting-for-browser` receipt is pending. Verify the import before answering from it.
+- For supported web sites, run `cap recall --harness chatgpt,gemini,doubao-web --json` with the Chromium extension or `cap recall --safari --harness chatgpt,gemini --json` on a Mac with `--safari` support. Narrow the site list as requested. Add `--web-range year` for the past 12 months when listed. A `waiting-for-browser` receipt is pending. Verify the import before answering from it.
 
 ## Test a local checkout
 

@@ -205,7 +205,7 @@ test('the source selector keeps SSH aliases and web services distinct with or wi
   expect(recallChoices([],{},true,true).filter(c=>c.label.includes('网页端')).map(c=>c.label)).toEqual(['ChatGPT（网页端）','Gemini（网页端）','豆包（网页端）']);
   expect(recallChoices([],{},false,false).some(item=>item.label.includes('(Web)'))).toBeFalse();
   expect(recallSelection(choices,[1,3,4,5])).toEqual({hosts:['gemini','lab'],web:['chatgpt','gemini'],readers:['pi','dsh','codex','claude','antigravity','workbuddy','qwenwork','dumate']});
-  expect(recallSelection(choices,[])).toEqual({hosts:[],web:[],readers:['pi','dsh','codex','claude','antigravity','workbuddy','qwenwork','dumate','chatgpt','gemini']});
+  expect(recallSelection(choices,[])).toEqual({hosts:[],web:[],readers:['pi','dsh','codex','claude','antigravity','workbuddy','qwenwork','dumate','chatgpt','gemini','doubao-web']});
   expect(choices.filter(c=>'client' in c)).toHaveLength(3);
   expect(choices[15].label).toContain('ZIP · DeepSeek');
   expect(recallSelection(choices,[16])).toEqual({hosts:[],web:['deepseek'],readers:[]});
@@ -431,7 +431,7 @@ test('DeepSeek reports missing message dates without inventing them from the ses
 
 test('DeepSeek is a file source, never an automatic local, SSH or browser reader',()=>{
   const all=collectionSelection({harness:'all'});
-  expect(all.web).toEqual(['chatgpt','gemini']);
+  expect(all.web).toEqual(['chatgpt','gemini','doubao-web']);
   expect(all.native).toContain('dsh');
   expect(all.native.map(String)).not.toContain('deepseek');
   expect(()=>collectionSelection({harness:'deepseek'})).toThrow('recall import');

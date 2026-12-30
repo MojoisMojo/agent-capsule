@@ -141,13 +141,14 @@ test.skipIf(process.platform!=='linux')('recall passes the menu web range to the
       if(!plain)expect(result.text).toContain(chinese?'网页范围':'Web range');
     }finally{await post('/done');}
   }
-  const both=['chatgpt','gemini'];
-  await run('\r','since',both);
-  await run('\x1b[C\r','year',both,[],false,true);
+  const allSites=['chatgpt','gemini','doubao-web'];
+  await run('\r','since',allSites);
+  await run('\x1b[C\r','year',allSites,[],false,true);
   await run('\x1b[Dgemini\t\r','all',['gemini']);
   await run('chatgpt\t\x1bOQ\r','year',['chatgpt']);
   await run('\x1b[Cgemini\t\r','all',['gemini'],['--web-range','all']);
-  await run('11,12 year\r','year',both,[],true);
+  await run('11,12 year\r','year',['chatgpt','gemini'],[],true);
+  await run('14 year\r','year',['doubao-web'],[],true);
   await run('12 since\r','since',['gemini'],[],true);
   const fixed=f.tty(['recall','--web-range','year'],[['Add sources','11 all\r']],{...env,TERM:'dumb'});
   expect(fixed.status).toBe(1);
