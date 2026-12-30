@@ -34,7 +34,7 @@
 
 用 `cap update --check` 检查当前渠道的更新，运行 `cap update` 确认升级。手动升级后重跑 `cap setup`。若 npm 超时，在安装命令的第一个 `&&` 前加上 `--registry=https://registry.npmmirror.com` 再试。[安装与更新细节](../INSTALL.md)
 
-[Pi Roam](../integrations/pi-roam/README.md) 只迁移文字，[T3 Code](session-formats/t3code.md#receive-in-t3-code) 通过 Codex 或 Claude Code 接收会话。用 `cap move --help` 查看可用目标。
+在运行会话的电脑上用 `cap setup --pi-roam` 配置 [Pi Roam](../integrations/pi-roam/README.md)。面板支持迁移文字。要回查聊天，启用 **Home folder skills**，在对话里提及 `@cap`。旧版只装了面板时，按[其他 Agent](#其他-agent) 的步骤导入通用 Skill。[T3 Code](session-formats/t3code.md#receive-in-t3-code) 通过 Codex 或 Claude Code 接收会话。用 `cap move --help` 查看可用目标。
 
 ## 日常汇总与回查
 

@@ -111,6 +111,17 @@ test('the agent selects a release before setup and checks the installed CLI for 
   for(const channel of ['latest','next'])expect(dsh).toContain('npm view agent-capsule@'+channel+' version');
 });
 
+test('the installation guide distinguishes model instructions from a Pi Roam panel',()=>{
+  const guide=read('INSTALL.md');
+  const agents=guide.split('### Other agents')[1].split('## 4.')[0];
+  for(const phrase of ['Keep the relative paths','single-file','custom files and symlinks','pending reload'])
+    expect(agents).toContain(phrase);
+  expect(guide).toContain('The extension supplies model instructions');
+  for(const phrase of ['piRoamPlugin','piRoamSkill','Home folder skills','@cap','cap setup --pi-roam --json',
+    'Collect Pi Roam only when explicitly selected','This avoids running setup for unrelated clients'])
+    expect(guide).toContain(phrase);
+});
+
 test('Windows setup keeps the npm launcher even when no Skill launcher was created',()=>{
   const steps=read('INSTALL.md').split('## Native Windows')[1].split('### Move a session')[0];
   expect(steps).toMatch(/`--prefix`.*Otherwise, run `npm\.cmd prefix -g`/);

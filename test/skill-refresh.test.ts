@@ -62,6 +62,21 @@ test('global upgrades refresh owned skills and aliases only for the linked insta
   for(const dir of ['.pi','.dsh'])expect(existsSync(join(f.home,dir))).toBe(false);
 });
 
+test('upgrades refresh the Pi Roam fallback and its adjacent Recall guide without editing a custom copy',()=>{
+  const f=fixture();
+  f.copy('integrations/pi-roam');
+  f.setup('--pi-roam');
+  const dir=join(f.home,'.config','pi','skills','cap');
+  const entry=join(dir,'SKILL.md'),guide=join(dir,'recall','README.md');
+  f.update('Shared revision');
+  f.upgrade();
+  for(const path of [entry,guide])expect(read(path)).toContain('Shared revision');
+  writeFileSync(guide,'Custom instructions');
+  f.update('New revision');
+  f.upgrade();
+  expect(read(guide)).toBe('Custom instructions');
+});
+
 test('a refresh skips edited, missing and redirected files while updating intact siblings',()=>{
   const f=fixture();
   f.setup('--skills','--antigravity');

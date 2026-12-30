@@ -34,7 +34,7 @@ On [native Windows](#native-windows), use the PowerShell steps below. On macOS, 
 
 Check your current channel with `cap update --check` and confirm with `cap update`. Rerun `cap setup` after a manual upgrade. If npm times out, add `--registry=https://registry.npmmirror.com` to the `npm install` step before the first `&&` and try again. [Installation and update details](../INSTALL.md)
 
-[Pi Roam](../integrations/pi-roam/README.md) transfers text only. [T3 Code](session-formats/t3code.md#receive-in-t3-code) receives sessions through Codex or Claude Code. See `cap move --help` for available targets.
+For [Pi Roam](../integrations/pi-roam/README.md), run `cap setup --pi-roam` on the working machine. The panel transfers text. To ask about history, enable **Home folder skills** and mention `@cap`. If your version only installs the panel, follow [Other agents](#other-agents). [T3 Code](session-formats/t3code.md#receive-in-t3-code) receives sessions through Codex or Claude Code. See `cap move --help` for available targets.
 
 ## Find past chats
 

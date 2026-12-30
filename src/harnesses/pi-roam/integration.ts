@@ -3,8 +3,9 @@ import {join} from 'node:path';
 import {skillLauncher} from '../../history/windows.ts';
 import {capsuleHome} from '../../capsule-paths.ts';
 import {packageRoot,read,registration} from '../../integration-files.ts';
+import {genericSkillFiles} from '../../skill-recipe.ts';
 import {setupCapsuleSkills} from '../../skill-setup.ts';
-import type {PluginIntegration} from '../integration-types.ts';
+import type {PluginIntegration,SkillContext,SkillIntegration} from '../integration-types.ts';
 import {roamTarget} from './target.ts';
 
 const folder='agentcapsule.capsule';
@@ -36,6 +37,54 @@ function installation(state:string){
       readFileSync(join(packageRoot,'integrations','pi-roam',name),'utf8'),
   }));
   return {instance,directory,files};
+}
+
+// Roam's prompt plugin scans the working machine's home, independently of
+// XDG_CONFIG_HOME, the server's instance directory and classic Pi's profile.
+const skillDirectory=['.config','pi','skills','cap'];
+const fallbackMarker='<!-- agent-capsule:roam-fallback -->';
+export const roamSkillIntegration={
+  kind:'skill',option:'piRoam',healthField:'piRoamSkill',defaultMode:'detected',verifyContents:true,
+  setupHint:'With Home folder skills enabled, mention @cap in Pi Roam on this machine.',
+  files({userHome,launcher}){
+    const files=genericSkillFiles(userHome,skillDirectory,launcher);
+    files[0].text=files[0].text.replace(/^name: agent-capsule$/m,'name: cap')+'\n'+fallbackMarker+'\n';
+    return files;
+  },
+} as const satisfies SkillIntegration;
+
+// The dedicated Roam Skill uses the same @cap path and ownership database.
+// Leave it in place even when running an older CLI. Setup still checks the
+// ownership hash before updating an existing fallback.
+export function canInstallRoamFallback(userHome:string){
+  try{
+    let directory=userHome;
+    for(const part of skillDirectory){
+      directory=join(directory,part);
+      const info=lstatSync(directory,{throwIfNoEntry:false});
+      if(!info)return true;
+      if(!info.isDirectory())return false;
+    }
+    const recall=lstatSync(join(directory,'recall'),{throwIfNoEntry:false});
+    if(recall && !recall.isDirectory())return false;
+    const skill=join(directory,'SKILL.md');
+    const info=lstatSync(skill,{throwIfNoEntry:false});
+    return !info || info.isFile() && info.size<=1024*1024 && !!read(skill)?.includes(fallbackMarker);
+  }catch{return false;}
+}
+
+// A personal @cap or guide must not prevent setup of the server panel or
+// another client's Skills. Keep this optional pair in its own transaction.
+export function installRoamFallback(context:SkillContext){
+  const skipped=(reason:string)=>({receipt:registration('skipped',reason),installed:[],existing:[]});
+  if(!canInstallRoamFallback(context.userHome))
+    return skipped('Kept the existing Pi Roam Skill directory. Use your Skill or the local CLI.');
+  try{
+    const {installed,existing}=setupCapsuleSkills(roamSkillIntegration.files(context));
+    return {installed,existing,receipt:registration(installed.length?'installed':'already-installed',undefined,false)};
+  }catch(error){
+    return skipped(error instanceof Error?error.message:'Pi Roam Skill installation failed');
+  }
 }
 
 export const piRoamIntegration={

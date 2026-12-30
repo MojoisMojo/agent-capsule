@@ -77,7 +77,8 @@ Check `store.valid: true` in the doctor result. An unused store can have `initia
 | --- | --- |
 | Codex, Claude Code, Antigravity | `launcherPath` and the corresponding `codexSkill`, `claudeSkill` or `antigravitySkill` are true |
 | DSH Desktop or Web | `dshDesktopPlugin` or `dshWebPlugin` is true for the requested profile |
-| Pi or Pi Roam | `piExtension` or `piRoamPlugin` is true for the requested client |
+| Pi | `piExtension` is true. The extension supplies model instructions. |
+| Pi Roam | `piRoamPlugin` checks the panel. `piRoamSkill` and `launcherPath` check the local Skill files and launcher. Verify activation on the working machine. |
 
 If setup skipped a requested client, check profile access and whether the client has been opened. Empty Codex or Claude Code folders alone do not count. Resolve the [host issue](#route-by-host) and verify again.
 
@@ -121,8 +122,9 @@ For a requested transfer, use Git for Windows for Git projects and follow the [W
 
 For a targeted CLI setup, run just the matching setup command and then `cap doctor --json`. Return to [verification](#4-verify-the-result).
 
-- **Skills** — `cap setup --skills --json` for Codex, Claude Code and detected Antigravity, or `cap setup --antigravity --json` for Antigravity alone. Antigravity also supports `/skills reload`.
-- **Pi** — `cap setup --pi --json`. If settings are `locked`, wait briefly and retry. For Pi Roam use `cap setup --pi-roam --json` and apply or restart the selected instance.
+- **Skills** — `cap setup --skills --json` for Codex, Claude Code and the Skills of detected Antigravity and Pi Roam clients, or `cap setup --antigravity --json` for Antigravity alone. Antigravity also supports `/skills reload`.
+- **Pi** — `cap setup --pi --json`. If settings are `locked`, wait briefly and retry. Keep the extension as the only Capsule entry.
+- **Pi Roam** — use `cap setup --pi-roam --json` when supported. Apply or restart the selected instance for the panel. On the machine running the conversation, check that **Home folder skills** is enabled and `@cap` appears. An older CLI may install only the panel. If the client has no Capsule instructions, use [the generic Skill](#other-agents) in its documented scope. Keep any existing dedicated Skill. Use the local CLI while the Skill is unavailable.
 - **DSH Desktop** — open Desktop once and quit fully before external `cap setup --dsh-desktop --json`. If `locked`, wait for pending installs or use the in-app plugin manager. Leave the profile lock intact.
 - **DSH Web linked to the CLI** — keep Web running. Check `dsh`, `pnpm`, the global CLI and the active Web profile separately. In `$DSH_PROFILE_DIR` (usually `$DSH_HOME/profiles/web`), check the dependency, `dsh.profile.bundles`, overrides and installed plugin version. Leave disabled or unverifiable entries alone. For a missing plugin or an approved sync to a newer CLI, run `cap setup --dsh-profile web --json`, then separately `cap doctor --json`. Check `dshWeb.status` and the plugin version.
 - **Standalone installs** — check the current source and ask before upgrading. For DSH use the steps below. For Pi use `pi install npm:agent-capsule@VERSION` with the exact selected release. For Claude Code's marketplace use `/plugin marketplace add agentcapsule/agent-capsule` followed by `/plugin install agent-capsule@agent-capsule`. Use the CLI and Skills route for a requested npm channel. Verify activation in the host and [report back](#5-report-back).
@@ -143,8 +145,8 @@ Use `plugin_manager` in the current Desktop or Web profile. The app can stay ope
 2. **Compare** the installed and target versions. A check-only request ends with the result. If `updateAvailable` is `null`, report that the check was inconclusive. For an upgrade or explicit channel switch, show both versions and ask whether to update. Returning to stable can select an older version even when `updateAvailable` is false. When keeping the current version, verify it using the appropriate host steps and continue the user's task.
 3. **Apply the approved version** through the original source. If the target changes, confirm again.
 
-- **Newer global CLI** — run `cap update --yes --expected VERSION` with the same channel selection. Both `--check` and `--json` make an update read-only. Update runs setup automatically. Run `cap doctor --json` separately with the same launcher and [verify](#4-verify-the-result).
-- **Global npm CLI without update support, or switching to an older release** — run `npm install -g --prefix "PREFIX" agent-capsule@VERSION --no-fund --no-audit` with the original prefix and approved exact version. Recheck that launcher's version and use the new release's [Windows](#native-windows) or [standard setup](#3-configure-clients) steps. Verify plugin versions separately since setup keeps newer plugins.
+- **Newer global CLI with setup for all detected clients** — run `cap update --yes --expected VERSION` with the same channel selection. Both `--check` and `--json` make an update read-only. Update runs setup automatically. Run `cap doctor --json` separately with the same launcher and [verify](#4-verify-the-result).
+- **CLI only, targeted setup, older CLI or downgrade** — run `npm install -g --prefix "PREFIX" agent-capsule@VERSION --no-fund --no-audit` with the original npm prefix and approved exact version. This avoids running setup for unrelated clients. Recheck that launcher's version and use the new release's [Windows](#native-windows) or [standard setup](#3-configure-clients) steps. Verify plugin versions separately since setup keeps newer plugins.
 - **Other sources** — follow the [DSH plugin manager](#manage-the-current-dsh-plugin) for DSH. In Pi, use `/cap update` to identify package and scope, preserve resource filters, then reload after updating. For a project dependency or checkout, follow the check result's `guidance` for that source.
 
 ## Permissions in chat
