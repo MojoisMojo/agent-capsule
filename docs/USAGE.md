@@ -8,7 +8,7 @@
 
 Choose a [stable or preview installation prompt](../README.md#install-and-update). Stable is the default. For native Windows transfers, office app history or bulk web collection, choose 1.4 or later.
 
-Approve access when prompted. If you use cap often, choose **Always allow** for cap or switch this chat to Auto. Start a new chat if prompted and try one of these requests.
+Approve access when prompted, then try one of these requests.
 
 | Client | What to ask |
 | --- | --- |
@@ -19,6 +19,14 @@ Approve access when prompted. If you use cap often, choose **Always allow** for 
 | [Antigravity](../integrations/antigravity/README.md) | “Use cap to move this chat to Codex.” Antigravity can [receive project context](reports/antigravity-migration.md) without creating a native chat. |
 
 No past conversations yet? [Try a sample](#try-a-sample). To check for updates, ask “Is there a newer version of cap?”
+
+### Other agents
+
+Any agent that can run cap locally can [collect and search chats](#find-past-chats) or write a year-end letter in the current conversation. Reading or restoring that app’s own sessions requires [native support](MIGRATION-MATRIX.md).
+
+If your client supports skills, ask your agent to install the [generic skill](../skills/agent-capsule/SKILL.md). For manual setup, download the raw file and follow your client’s import instructions. If it uses folders, save it as `agent-capsule/SKILL.md` in the documented skills directory, keeping any custom files intact.
+
+Reload if needed. In a new conversation, check that the client lists `agent-capsule`, then ask “Which version of Agent Capsule is installed on this computer?” to verify command access.
 
 ### In a terminal
 
@@ -155,6 +163,14 @@ Default scans, `--harness all`, SSH and History exports skip Roam. Native handof
 
 **In Agent**, open the link in your local collection result or ask “Use cap to collect my ChatGPT and Gemini web chats.” Signed in only through Safari on your Mac? Try “Use Safari to collect just my Gemini chats from the past year.” Already have an official ZIP? Give your agent the file location and ask it to import the archive directly.
 
+**DeepSeek Web**
+
+1. Open [DeepSeek](https://chat.deepseek.com/), click your avatar at the bottom left and choose **System Settings** → **Data Management**.
+2. Under **Export all conversations**, click **Export**. Wait for the button to change to **Download**, then click it to save the ZIP. If **Download** is already available, click it directly.
+3. Return to this chat and ask “Import my DeepSeek web ZIP and continue the review.” Give the agent the local path or attach the original ZIP. Prefer a local path for private data. You can also continue now and add the ZIP later.
+
+In a terminal, run `cap recall import "deepseek.zip" --harness deepseek` with your file path. For extracted exports, import the `chat_sessions` folder or the older `conversations.json` directly. Search with `cap history --harness deepseek` for web chats or `--harness dsh` for the local DeepSeek Harness.
+
 **In a terminal**, run `cap recall --harness chatgpt,gemini` to open the browser or `cap recall` to pick sites and a date range. For a ZIP, run `cap recall import "export.zip"` in your downloads folder using the actual filename. Leave it zipped.
 
 ### Collect from your browser
@@ -169,7 +185,7 @@ Default scans, `--harness all`, SSH and History exports skip Roam. Native handof
 
 Both methods support `--web-range`. The default, `since`, collects all visible sidebar chats on the first run and saves new or changed chats on later runs. Use `year` for dated messages from the past 12 months or `all` to reread all visible chats. Safari and the extension track progress separately and write to the same local History.
 
-**Doubao web** uses the bundled extension. Select `doubao-web` explicitly or include it with `--harness all`. Pressing Enter at the source picker keeps ChatGPT and Gemini as the default websites. Use `doubao` for Doubao Work and CLI files. The web preview has been tested on simulated pages. Check the first and last messages in a saved chat before collecting more.
+**Doubao web** uses the bundled extension. Select `doubao-web` explicitly. Pressing Enter at the source picker or running `cap recall --harness all` keeps ChatGPT and Gemini as the default websites. Use `doubao` for Doubao Work and CLI files.
 
 After collection, search with `cap history --harness doubao-web`. To prepare a review, run `cap recall export --recap --harness doubao-web` and give the displayed folder to Recap. This separate, unencrypted snapshot contains only user prompts with a known time from that website across all years in History. Choose the calendar year in Recap. The last local or SSH scan stays unchanged.
 

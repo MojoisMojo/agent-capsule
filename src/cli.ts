@@ -37,7 +37,7 @@ import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
-import {chineseUI,webClients} from './history/web-coverage.ts';
+import {chineseUI,webClients,webZipSources} from './history/web-coverage.ts';
 import {collectionSelection} from './history/harness-scope.ts';
 import {defaultWebClients,isSafariClient,historyReaders,localReaders} from './history/clients.ts';
 import {browserPlan,startBrowser} from './history/browser-recall.ts';
@@ -247,8 +247,10 @@ try {
     // Release the index lock before opening a browser or waiting for files.
     const {browser,browserError,text:link}=await startBrowser(plan);
     if(receipt||browser){
-      const text=[receipt && historyText(receipt,'cap',!plan && !chosen && !filter),link].filter(Boolean).join('\n');
-      await printOutput(values.json?JSON.stringify({...receipt,browser,browserError}):text);
+      const offer=!!receipt && receipt.status!=='failed' && (!chosen || chosen.implicit) &&
+        (!explicit || String(values.harness).trim().toLowerCase()==='all');
+      const text=[receipt && historyText(receipt,'cap',offer),link].filter(Boolean).join('\n');
+      await printOutput(values.json?JSON.stringify({...receipt,browser,browserError,webZipSources:offer?webZipSources:undefined}):text);
     }
     for(const client of chosen?.web??[])await guideWebImport(client);
     process.exit(receipt?.status==='failed'?1:0);

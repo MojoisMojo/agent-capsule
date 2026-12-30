@@ -2,7 +2,7 @@ import {desktopAvailable,launchBrowser,requireDesktop,type WebRange} from './bro
 import {defaultWebClients,type WebClient} from './clients.ts';
 import {upgradeBrowserHistory} from './transfer.ts';
 import {isHistoryBusy} from './browser-failure.ts';
-import {chineseUI,webNames} from './web-coverage.ts';
+import {chineseUI,webName} from './web-coverage.ts';
 
 // An ordinary machine scan offers a link. Only an explicit web selection
 // opens a browser. A headless "all" still collects every local reader.
@@ -25,8 +25,8 @@ export async function startBrowser(plan:ReturnType<typeof browserPlan>){
     try{await upgradeBrowserHistory();}
     catch(error){if(!isHistoryBusy(error))throw error;}
     const browser=await launchBrowser(plan.sites,plan.range,plan.standby);
-    const names=browser.sites.map(site=>webNames[site]).join(' / ');
     const zh=chineseUI();
+    const names=browser.sites.map(site=>webName(site,zh)).join(' / ');
     const text=plan.standby?
       (zh?'想收集 '+names+' 的网页聊天，点开以下链接即可。5 分钟内有效，不需要可以忽略。':
         'To include '+names+' web chats, open this optional link within 5 minutes.') :

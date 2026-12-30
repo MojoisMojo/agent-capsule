@@ -186,7 +186,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       ['-o, --output <file>','Write an unencrypted .hcapsule including indexed web and office imports'],
       jsonOption,
     ],
-    examples:['cap recall --local','cap history "cache"','cap recall import export.zip'],
+    examples:['cap recall --local','cap history "cache"','cap recall import export.zip','cap recall import export.zip --harness deepseek'],
     advanced:[
       ['--profile <id>','Limit one office client to a 12-character account ID'],
       ['--list-hosts','List SSH aliases without connecting or collecting'],
@@ -210,7 +210,7 @@ const helpSpecs: Record<string, CommandHelp> = {
       'For a single office account use cap recall --harness workbuddy --profile ID. The JSON receipt lists profileIds. Import Doubao Work or CLI exports with --harness doubao.',
       'cap recall export --harness codex,workbuddy --index includes fresh local chats. Wait for web collection to finish before exporting.',
       'cap recall agentsview <chatgpt|gemini> <sessions.db> [--on-conflict keep-both] includes archived chats.',
-      'Import official ChatGPT or Google Takeout ZIPs directly. Extracted JSON, numbered files, Gemini activity HTML and extension previews also work.',
+      'Import official ChatGPT, Google Takeout or DeepSeek web ZIPs directly. Use deepseek for web exports and dsh for DeepSeek Harness. Extracted JSON, numbered files, Gemini activity HTML and extension previews also work.',
       remoteSetupNotice],
   },
   history: {

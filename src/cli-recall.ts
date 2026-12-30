@@ -7,15 +7,13 @@ import {terminalAnswer,promptChoice} from './cli-confirm.ts';
 import {byteSize} from './cli-progress.ts';
 import {clip,displayText,theme,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
-import {defaultWebClients,isWebClient,webFileClients,type WebFileClient,localReaders,isProfileClient,officeName} from './history/clients.ts';
+import {defaultWebClients,webFileClients,isWebClient,type WebFileClient,localReaders,isProfileClient,officeName} from './history/clients.ts';
 import {harnessCatalog} from './harnesses/catalog.ts';
 import {desktopAvailable,webRanges,isWebRange,type WebRange} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
 import {importHistory,transferText} from './history/transfer.ts';
-import {chineseUI as zh,webClients,webNames,webSource,type WebCoverage} from './history/web-coverage.ts';
+import {chineseUI as zh,deepseekExportSteps,webZipSources as sites,webClients,webNames,webSource,type WebCoverage} from './history/web-coverage.ts';
 import {rowNumbers} from './row-numbers.ts';
-
-const sites={chatgpt:'https://chatgpt.com/#settings/DataControls',gemini:'https://takeout.google.com/'};
 
 export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),desktop=desktopAvailable()){
   const services=webFileClients.map(client=>{
@@ -26,10 +24,12 @@ export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),deskto
       (chinese?'仅有无日期消息':'Only undated messages');
     return {label:'ZIP · '+webNames[client]+' · '+state,client};
   });
-  // Appending web choices keeps SSH numbers stable even for a host named "gemini".
+  // Append opt-in sites after file-only sources to preserve existing numbers.
   const local=localReaders.map(reader=>({reader,label:isProfileClient(reader)?officeName(reader,chinese):harnessCatalog[reader].displayName}));
   const browser=desktop?webClients.map(reader=>({reader,label:webSource(reader,chinese)})):[];
-  return [...hosts.map(host=>({label:'SSH · '+host,host})),...services,...local,...browser];
+  return [...hosts.map(host=>({label:'SSH · '+host,host})),...services.filter(s=>isWebClient(s.client)),
+    ...local,...browser.filter(s=>defaultWebClients.includes(s.reader)),...services.filter(s=>!isWebClient(s.client)),
+    ...browser.filter(s=>!defaultWebClients.includes(s.reader))];
 }
 
 function defaultSources(choices:ReturnType<typeof recallChoices>){
@@ -46,7 +46,7 @@ export function recallSelection(choices:ReturnType<typeof recallChoices>,numbers
     else if('reader' in choice)readers.push(choice.reader);
     else web.push(choice.client);
   }
-  // Keep SSH, file imports and opt-in sites out of an implicit collection.
+  // SSH, file imports and opt-in sites require an explicit selection.
   if(!readers.length){
     if(hosts.length)readers.push(...localReaders);
     else if(!web.length)for(const choice of defaultSources(choices))readers.push(choice.reader);
@@ -86,7 +86,7 @@ export async function selectRecallSources({hosts,incomplete}:HostList,view:Displ
   if(view.rich && (view.columns??0)>=40 && output.columns){
     const {AutocompletePrompt,CANCEL_SYMBOL}=await import('@clack/core');
     const {limitOptions}=await import('@clack/prompts');
-    const colors=theme(view.color),start=hosts.length+webFileClients.length;
+    const colors=theme(view.color),start=choices.findIndex(c=>'reader' in c);
     // Tab narrows the default scope. Render the same effective set that
     // recallSelection sends to the collector, including implicit SSH readers.
     const selected=await promptChoice<number[]>(async signal=>{
@@ -168,6 +168,7 @@ export async function selectRecallSources({hosts,incomplete}:HostList,view:Displ
 // guess the account or follow a link to another directory.
 const patterns={
   chatgpt:/^(?:chatgpt|openai|[a-f0-9]{32,64}-\d{4}-\d\d-\d\d)[\w .()-]*\.zip$/i,
+  deepseek:/^deepseek[\w .()-]*\.zip$/i,
   gemini:/^(?:takeout|gemini)[\w .()-]*\.zip$/i,
 };
 export function suggestedExports(client:WebFileClient,home=homedir()){
@@ -208,7 +209,8 @@ export async function guideWebImport(client:WebFileClient){
   const remote=!desktopAvailable();
   output.write('\n'+webNames[client]+' · '+sites[client]+'\n');
   output.write((chinese?'如需登录，请在官网完成。':'If asked, sign in on the official site. ')+
-    (chat?(chinese?'设置 → 数据控制 → 导出数据，从邮件下载 ZIP。':'Settings → Data Controls → Export Data. Download the ZIP from your email.'):
+    (client==='deepseek'?deepseekExportSteps(chinese):
+    chat?(chinese?'设置 → 数据控制 → 导出数据，从邮件下载 ZIP。':'Settings → Data Controls → Export Data. Download the ZIP from your email.'):
       (chinese?'取消全选 → 我的活动 → Gemini 应用 → 创建导出，下载 ZIP。':'Deselect all → My Activity → Gemini Apps → Create export. Download the ZIP.'))+'\n');
   if(remote)output.write(chinese?'当前没有本机桌面，文件需要在运行 Cap 的机器上。\n':
     'No local desktop. Use a file on the computer running Capsule.\n');

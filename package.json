@@ -40,6 +40,7 @@
     "lib",
     "examples/quickstart",
     "integrations/browser",
+    "skills/agent-capsule/SKILL.md",
     "skills/codex/SKILL.md",
     "skills/codex/recall/README.md",
     "skills/claude/SKILL.md",

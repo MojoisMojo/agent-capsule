@@ -27,7 +27,7 @@
 
 **Requirements** · npm and Node.js 22 or later.
 
-**Option 1 · Ask your agent** · Send this prompt to Codex, Claude Code, DeepSeek Harness (DSH), Pi or Antigravity.
+**Option 1 · Ask your agent** · Send this prompt to Codex, Claude Code, DeepSeek Harness (DSH), Pi, Antigravity or [another agent with local command access](docs/USAGE.md#other-agents).
 
 ```text
 Follow this guide to install or update to the latest stable release of Agent Capsule.
@@ -70,7 +70,7 @@ cap.cmd setup
 
 ### Move a session
 
-**Ask your agent** · Open the client where you want to continue and send this request.
+**Ask your agent** · Open a [client that can receive sessions](docs/MIGRATION-MATRIX.md) and send this request.
 
 ```text
 Use cap to list my recent sessions so I can pick one to move here.
@@ -117,21 +117,13 @@ Your teammate can follow the troubleshooting steps without receiving your projec
 
 ### Your year in review
 
-For a personal year-end letter, send this in a new chat.
+Ask your agent to write you a personal year-end letter.
 
 ```text
-Use cap to collect all my conversations from this year.
-
-We’ve known each other for a long time.
-This year you’ve seen many sides of me.
+We’ve known each other for a long time. This year you’ve seen many sides of me.
 As the year draws to a close, what would you like to say to me?
-
-Maybe you’ve noticed something I haven’t seen in myself.
-Maybe there’s something you’d like to remind me of, push back on, affirm, or finally tell me.
-
-You don’t have to flatter me, reassure me for the sake of it, or follow a particular structure.
-Use cap to look beyond our most recent chats and think about who you’ve come to know over the whole year.
-
+Maybe you’ve noticed something I haven’t seen in myself. Maybe there’s something you’d like to remind me of, push back on, affirm, or finally tell me.
+You don’t have to flatter me, reassure me for the sake of it, or follow a particular structure. Use cap to look beyond our most recent chats and think about who you’ve come to know over the whole year.
 What you write, how you write it and how long it is are up to you.
 I’d like to read a letter that’s truly for me, a letter from 2026.
 ```

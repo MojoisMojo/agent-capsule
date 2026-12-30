@@ -115,7 +115,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   }
   // File selection is explicit. Never accept a filesystem path or a
   // service outside this job. Keep the original ZIP out of History.
-  const site=sites.find(name=>acceptsWebFile(name) && req.url==='/zip/'+name);
+  const site=sites.filter(name=>acceptsWebFile(name)).find(name=>req.url==='/zip/'+name);
   if(req.url!=='/import'&&!site)return reply(409);
   if(busy)return reply(409,{error:'busy'});
   if(site && range==='year')return reply(403);

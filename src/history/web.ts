@@ -1,20 +1,26 @@
 import {lstatSync,readdirSync} from 'node:fs';
-import {join} from 'node:path';
+import {basename,dirname,join} from 'node:path';
 import {fileBuffers,MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
 import {Transcript,digest,historyTitle,timestamp} from './messages.ts';
 import type {Session} from './read.ts';
 
-import type {WebClient} from './clients.ts';
-export type {WebClient};
+import type {WebFileClient} from './clients.ts';
+export type {WebClient} from './clients.ts';
 export const chatFile=/^conversations(?:[-_]?\d+)?\.json$/i;
-const invalid=()=>new Error('Expected ChatGPT conversation JSON or Gemini Apps activity JSON. No changes imported.');
+// Only direct JSON children are candidates. The format is still checked
+// for a DeepSeek message list or mapping before any content is indexed.
+export const deepseekFile=(folder:string|undefined,name:string)=>
+  folder==='chat_sessions' && /^[^.].*\.json$/i.test(name);
+// A split export has one entry per conversation, not one per batch.
+export const maxSplitFiles=100000;
+const invalid=()=>new Error('Expected ChatGPT or DeepSeek conversation JSON or Gemini Apps activity JSON. No changes imported.');
 
 // Parse one array element at a time. Never open attachment paths, HTML,
 // links, or other files referenced by the export.
-async function* records(input:Iterable<Buffer>|AsyncIterable<Buffer>){
+async function* records(input:Iterable<Buffer>|AsyncIterable<Buffer>,allowObject:boolean){
   const decoder=new TextDecoder('utf-8',{fatal:true});
   let state:'start'|'first'|'next'|'after'|'end'='start';
-  let depth=0,quoted=false,escape=false,bytes=0;
+  let single=false,depth=0,quoted=false,escape=false,bytes=0;
   let parts:string[]=[];
   for await(const chunk of input){
     const text=decoder.decode(chunk,{stream:true});
@@ -23,6 +29,7 @@ async function* records(input:Iterable<Buffer>|AsyncIterable<Buffer>){
       const ch=text[i];
       if(!depth){
         if(' \t\r\n'.includes(ch))continue;
+        if(allowObject && state==='start' && ch==='{'){single=true;depth=1;from=i;continue;}
         if(state==='start' && ch==='['){state='first';continue;}
         if((state==='first'||state==='after') && ch===']'){state='end';continue;}
         if(state==='after' && ch===','){state='next';continue;}
@@ -41,7 +48,7 @@ async function* records(input:Iterable<Buffer>|AsyncIterable<Buffer>){
         let record;
         try{record=JSON.parse(raw);}catch{throw invalid();}
         yield record;
-        parts=[];bytes=0;state='after';from=-1;
+        parts=[];bytes=0;state=single?'end':'after';from=-1;
       }
     }
     if(from>=0){
@@ -55,7 +62,7 @@ async function* records(input:Iterable<Buffer>|AsyncIterable<Buffer>){
 }
 
 type Row=Record<string,any>;
-function session(harness:'chatgpt'|'gemini',key:string,out:Transcript):Session|undefined{
+function session(harness:WebFileClient,key:string,out:Transcript):Session|undefined{
   if(!out.messages.size)return;
   const profile=digest('web-export',harness);
   return {harness,profile,id:digest(profile,key),title:out.title,messages:[...out.messages.values()],gaps:[...out.gaps]};
@@ -88,6 +95,83 @@ function chatgpt(row:Row){
   return session('chatgpt',id,out);
 }
 
+function isDeepSeek(row:Row,mapping:boolean){
+  if(typeof row.id!=='string' || typeof row.inserted_at!=='string')return false;
+  if(mapping)return Object.values<Row>(row.mapping).some(node=>Array.isArray(node?.message?.fragments));
+  return Array.isArray(row.messages) && Object.hasOwn(row,'current_message_id') &&
+    row.messages.some((message:Row)=>Array.isArray(message?.fragments));
+}
+
+// chat_sessions stores sibling edits and regenerated answers in one list.
+// Neither array order nor the largest message ID selects the visible leaf.
+function splitPath(row:Row){
+  const byId=new Map<number,Row>();
+  for(const message of row.messages){
+    if(!Number.isSafeInteger(message?.id) || byId.has(message.id))return;
+    byId.set(message.id,message);
+  }
+  const path:Row[]=[];
+  let key=row.current_message_id;
+  while(key!==null){
+    const message=byId.get(key);
+    if(!message)return;
+    byId.delete(key); // a second visit is a cycle
+    path.push(message);
+    key=message.parent_id;
+  }
+  return path.reverse().map(message=>({node:String(message.id),message}));
+}
+
+function mappedPath(row:Row){
+  const {mapping}=row;
+  // Without an explicit selection, only a single unambiguous path is safe.
+  let key=row.current_node;
+  if(key==null){
+    const leaves=Object.keys(mapping).filter(k=>Array.isArray(mapping[k]?.children) && !mapping[k].children.length);
+    if(leaves.length!==1)return;
+    key=leaves[0];
+  }
+  const path=new Set<string>();
+  while(key!==null){
+    if(typeof key!=='string'||path.has(key)||!Object.hasOwn(mapping,key)||!mapping[key])return;
+    path.add(key);
+    key=mapping[key].parent;
+  }
+  if(row.current_node==null && path.size!==Object.keys(mapping).length)return;
+  return [...path].reverse().map(node=>({node,message:mapping[node].message as Row|undefined}));
+}
+
+function deepseek(row:Row,mapping:boolean){
+  const {id}=row;
+  if(!id)return;
+  const path=mapping?mappedPath(row):splitPath(row);
+  if(!path)return;
+  const out=new Transcript();
+  out.title=historyTitle(row.title);
+  for(const {node,message} of path){
+    if(!Array.isArray(message?.fragments)){
+      if(!mapping)out.gaps.add('unsupported');
+      continue;
+    }
+    if(!mapping && message.status && message.status!=='FINISHED')out.gaps.add('incomplete-log');
+    // A response can be split around thinking or tool fragments. Only
+    // visible role changes start another turn within this message node.
+    const turns:{role:'user'|'assistant';parts:string[]}[]=[];
+    for(const part of message.fragments){
+      const role=part?.type==='REQUEST'?'user':part?.type==='RESPONSE'?'assistant':undefined;
+      if(!role || typeof part.content!=='string' || !part.content)continue;
+      if(!mapping && message.role!==role.toUpperCase())continue;
+      const last=turns.at(-1);
+      if(last?.role===role)last.parts.push(part.content);
+      else turns.push({role,parts:[part.content]});
+    }
+    if(!mapping && !turns.length && message.role==='USER')out.gaps.add('unsupported');
+    for(const [i,turn] of turns.entries())
+      out.add(JSON.stringify([id,node,i]),turn.role,turn.parts.join(''),message.inserted_at);
+  }
+  return session('deepseek',id,out);
+}
+
 function isGemini(row:Row){
   return [row.header,...(Array.isArray(row.products)?row.products:[])].some(name=>
     typeof name==='string' && /^(?:Gemini(?: Apps| 应用| 应用活动)?|Bard)$/i.test(name));
@@ -107,30 +191,35 @@ function gemini(row:Row){
 }
 
 type Add=(source:string,result:Session)=>void;
-export async function readWebJSON(input:Iterable<Buffer>|AsyncIterable<Buffer>,add:Add,expected?:WebClient){
+export async function readWebJSON(input:Iterable<Buffer>|AsyncIterable<Buffer>,add:Add,expected?:WebFileClient|'conversations'){
   let recognized=0,ignored=0;
-  for await(const row of records(input)){
-    const chat=!!row.mapping && typeof row.mapping==='object' && !Array.isArray(row.mapping);
-    const client=chat?'chatgpt':isGemini(row)?'gemini':undefined;
-    if(!client || expected && client!==expected){ignored++;continue;}
+  for await(const row of records(input,expected==='deepseek')){
+    const mapping=!!row.mapping && typeof row.mapping==='object' && !Array.isArray(row.mapping);
+    const client=isDeepSeek(row,mapping)?'deepseek':mapping?'chatgpt':isGemini(row)?'gemini':undefined;
+    const matches=expected==='conversations'?client!=='gemini':!expected||client===expected;
+    if(!client || !matches){ignored++;continue;}
     recognized++;
     if(row.is_archived || row.archived || row.is_deleted){ignored++;continue;}
-    const result=chat?chatgpt(row):gemini(row);
+    const result=client==='deepseek'?deepseek(row,mapping):client==='chatgpt'?chatgpt(row):gemini(row);
     if(!result){ignored++;continue;}
     add('import:'+result.harness,result);
   }
   return {recognized,ignored};
 }
 
-export async function readWebFiles(path:string,add:Add,expected?:WebClient){
-  const files=lstatSync(path).isDirectory()?readdirSync(path)
-    .filter(name=>chatFile.test(name)).sort().map(name=>join(path,name)):[path];
-  if(!files.length || files.length>1024)throw invalid();
-  let recognized=0,ignored=0;
+export async function readWebFiles(path:string,add:Add,expected?:WebFileClient){
+  const directory=lstatSync(path).isDirectory();
+  const split=directory?basename(path)==='chat_sessions':deepseekFile(basename(dirname(path)),basename(path));
+  if(split && expected && expected!=='deepseek')throw invalid();
+  const files=directory?readdirSync(path)
+    .filter(name=>split?deepseekFile(basename(path),name):chatFile.test(name)).sort().map(name=>join(path,name)):[path];
+  if(!files.length || files.length>(split?maxSplitFiles:1024))throw invalid();
+  let recognized=0,ignored=0,total=0;
   for(const file of files){
     const state=lstatSync(file);
-    if(!state.isFile() || state.size>8*1024**3)throw invalid();
-    const result=await readWebJSON(fileBuffers(file),add,expected);
+    total+=state.size;
+    if(!state.isFile() || (split?total:state.size)>8*1024**3)throw invalid();
+    const result=await readWebJSON(fileBuffers(file),add,split?'deepseek':expected);
     recognized+=result.recognized;
     ignored+=result.ignored;
   }

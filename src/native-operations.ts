@@ -120,7 +120,8 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const receipt=selected && !selected.native.length && !selected.office.clients.length?undefined:
         await collectHistory(sshSources(scope,filter),undefined,undefined,cwd,filter,undefined,selected?.office);
       const link=await startBrowser(plan);
-      return {text:[receipt && historyText(receipt,'/cap',false),link.text].filter(Boolean).join('\n'),
+      const offer=!selected || String(values?.harness).trim().toLowerCase()==='all';
+      return {text:[receipt && historyText(receipt,'/cap',offer),link.text].filter(Boolean).join('\n'),
         notice:receipt?historyNotice(receipt):undefined};
     },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{

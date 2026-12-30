@@ -1,6 +1,6 @@
 import {launch} from './browser-opener.ts';
 import {dirname} from 'node:path';
-import {chineseUI,webSource} from './web-coverage.ts';
+import {chineseUI,deepseekExportSteps,webSource,webZipSources} from './web-coverage.ts';
 import {acceptsWebFile,isSafariClient,type WebClient} from './clients.ts';
 
 // Reveal only the prepared folder. The browser never supplies a command or path.
@@ -14,21 +14,17 @@ export function installationGuide(directory:string,origin:string,job:string,site
   const path=directory.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const zh=chineseUI(),t=(en:string,cn:string)=>zh?cn:en;
   const language=zh?'zh':'en';
-  const mac=platform==='darwin';
-  const safari=sites.filter(isSafariClient);
-  const zip=sites.some(acceptsWebFile);
+  const mac=platform==='darwin',safari=sites.filter(isSafariClient);
   // Optional links are part of a machine scan receipt. Keep that flow in
   // chat, and preserve the exact CLI selection for explicit web requests.
   let alternatives='';
   if(mode==='standby'){
     if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Ask your agent to collect these sites in Safari on this Mac.',
       '只在 Safari 登录了？回到聊天，请 Agent 在这台 Mac 上用 Safari 收集这些网站的聊天。')+'</p>';
-    if(zip)alternatives+='<p>'+t('Already have an official ZIP? Tell your agent where to find it on this computer.',
-      '已有官方 ZIP？回到聊天，告诉 Agent 文件在这台电脑上的位置。')+'</p>';
   }else if(mode!=='diagnose'){
     if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Run this command in Terminal.','只在 Safari 登录了？在终端运行以下命令。')+
       '<code>cap recall --safari --harness '+safari.join(',')+(mode?' --web-range '+mode:'')+'</code></p>';
-    if(zip)alternatives+='<p>'+t('Or download the official ZIP. Run this in your downloads folder with the actual file name.',
+    if(sites.some(acceptsWebFile))alternatives+='<p>'+t('Or download the official ZIP. Run this in your downloads folder with the actual file name.',
       '也可以下载官方导出 ZIP。在下载目录运行以下命令，把文件名改成实际名称。')+'<code>cap recall import "export.zip"</code></p>';
   }
   const hint=mac?t('In the folder picker, press Cmd + Shift + G, paste the path and press Return. Choose the hidden extension folder.',
@@ -54,6 +50,12 @@ button:disabled{opacity:.6}small{display:block;color:#42665e;margin-top:12px}
 </style>
 <header><b>CAPSULE</b> ${sites.map(site=>webSource(site,zh)).join(' + ')}</header>
 <h1 id="state" role="status">${t('Connecting to the extension…','正在连接浏览器扩展…')}</h1>
+${mode==='standby'?`<details class="method">
+<summary>${t('Import a ZIP instead · DeepSeek, ChatGPT or Gemini','用 ZIP 导入网页聊天 · DeepSeek、ChatGPT 或 Gemini')}</summary>
+<p><a href="${webZipSources.deepseek}" target="_blank" rel="noopener noreferrer">DeepSeek</a> · ${deepseekExportSteps(zh)}</p>
+<p>${t('Return to this chat with the local ZIP path or attach the ZIP. You can continue now and add it later.',
+'回到当前对话，发来 ZIP 的本机路径或附件即可继续。已有记录会保留，也可以稍后再加。')}</p>
+</details>`:''}
 <section id="handoff" hidden>
 <strong>${t('Open this link on this computer in','请在这台电脑上用以下浏览器打开链接')} Chrome / Chromium / Edge / Brave</strong>
 <code id="link"></code><button id="copyLink">${t('Copy this link','复制本页链接')}</button>

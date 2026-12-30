@@ -8,7 +8,7 @@
 
 选一句[安装提示词](../README.zh-CN.md#安装和更新)发给 Agent，默认安装正式版。原生 Windows 迁移、办公聊天汇总和网页批量采集需要 1.4 或更高版本。
 
-需要权限时点「允许」，常用的话可以为 cap 选「始终允许」或开启当前会话的自动执行模式。装好后按提示新开对话，试试下面任意一句。
+按提示授予所需权限。装好后可以直接说你想做什么。
 
 | 客户端 | 第一句可以怎么问 |
 | --- | --- |
@@ -19,6 +19,14 @@
 | [Antigravity](../integrations/antigravity/README.md) | 「用 cap 把这段对话带到 Codex 继续。」[接收时可挂载项目上下文](reports/antigravity-migration.md)，不会创建原生聊天。 |
 
 还没有对话可以试？用下面的[审稿样例](#体验样例)。更新时，直接问「帮我查一下 cap 有没有新版」。
+
+### 其他 Agent
+
+只要 Agent 能在本机运行 cap，就可以在当前对话里[汇总和回查聊天](#日常汇总与回查)，也可以请它写年终信。读写这个客户端自己的会话需要[原生支持](MIGRATION-MATRIX.md)。
+
+如果客户端支持 Skill，可以让 Agent 安装[通用 Skill](../skills/agent-capsule/SKILL.md)，也可以下载原文件，按客户端说明手动导入。如果客户端从目录加载技能，在指定的技能目录下新建 `agent-capsule` 文件夹，放入 `SKILL.md`，保留已有的自定义文件。
+
+按需重新加载，在新对话的技能列表中确认 `agent-capsule`，再问「帮我查一下本机的 Agent Capsule 版本」验证它能调用 cap。
 
 ### 在终端里
 
@@ -155,6 +163,14 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 **在 Agent 里**，点开本机汇总结果里的链接，也可以说「用 cap 收集 ChatGPT 和 Gemini 的网页聊天」。只在 Mac 的 Safari 登录时，可以说「用 Safari，只收 Gemini 网页端近一年的聊天」。已有官方 ZIP 的话，直接告诉 Agent 文件位置，请它导入，无需解压。
 
+**DeepSeek 网页版**
+
+1. 打开 [DeepSeek](https://chat.deepseek.com/)，点左下角头像 → **系统设置** → **数据管理**。
+2. 在「导出所有历史对话」一栏点 **导出**，稍等片刻。按钮变成 **下载** 后，点它保存 ZIP。已有「下载」按钮时可直接点击。
+3. 回到当前对话，说「请导入这个 DeepSeek 网页 ZIP，接着做回顾」。给出本机文件路径，或附上 ZIP，无需解压。记录私密时优先用本机路径。也可以先用已有记录继续，稍后再补。
+
+在终端运行 `cap recall import "deepseek.zip" --harness deepseek`，文件名换成实际路径。已解压时可直接导入 `chat_sessions` 目录或旧版 `conversations.json`。用 `cap history --harness deepseek` 查看网页记录，`dsh` 对应本机 DeepSeek Harness。
+
 **在终端里**，用 `cap recall --harness chatgpt,gemini` 主动打开浏览器，或运行 `cap recall` 选择网站和时间范围。已有 ZIP 时，在下载目录运行 `cap recall import "export.zip"`，把文件名换成自己的。
 
 ### 从浏览器收集
@@ -169,7 +185,7 @@ Pi Roam 需要在本机显式选择。只收集 Roam 时运行 `cap recall --loc
 
 两种方式都支持 `--web-range`。默认 `since` 首次收集侧栏可见的全部会话，以后只保存新增或变化的内容。`year` 只收过去 12 个月有日期的消息，`all` 重新读取全部可见会话。扩展和 Safari 各自记录进度，写入同一份 History。
 
-**豆包网页版**使用随 Cap 提供的扩展。请主动选择 `doubao-web`，或用 `--harness all` 一并收集。选择来源时直接按回车，网页端默认仍只选 ChatGPT 和 Gemini。豆包工作和 CLI 文件继续用 `doubao` 导入。网页版目前只用模拟页面验证过，建议先在扩展里预览单条会话，核对首尾消息。
+**豆包网页版**使用随 Cap 提供的扩展，请主动选择 `doubao-web`。选择来源时直接按回车或运行 `cap recall --harness all`，网页端默认只选 ChatGPT 和 Gemini。豆包工作和 CLI 文件继续用 `doubao` 导入。
 
 收集完成后，用 `cap history --harness doubao-web` 检索。要做回顾，运行 `cap recall export --recap --harness doubao-web`，把显示的目录交给 Recap。这个独立的明文快照只包含 History 中该网站历年有明确发言时刻的用户提问，可在 Recap 里选自然年。最近一次本机或 SSH 扫描清单保持不变。
 
