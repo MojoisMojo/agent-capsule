@@ -52,6 +52,8 @@ async function launch(mode) {
 const errors = {
   page: t("Open a saved conversation on ChatGPT, Gemini or Doubao and try again.", "请在 ChatGPT、Gemini 或豆包已保存的会话中重新打开扩展。"),
   access: t("Check your sign-in and reload this page.", "请确认已登录并刷新当前网页。"),
+  network: t("Doubao connection failed after a retry. Check your network and try again.", "重试后仍未能读取豆包会话，请检查网络后重试。"),
+  encoding: t("Unable to decode the Doubao response.", "豆包返回的内容无法解码。"),
   layout: t("Could not read the chat format.", "未能识别会话格式。"),
   filtered: t("No supported visible text. Use Check this chat to see the counts.", "消息里没有可识别的可见正文。点「检查本页」可查看计数。"),
   gap: t("Could not confirm the complete message order. Retry after reloading.", "无法确认完整的消息顺序，请刷新后重试。"),

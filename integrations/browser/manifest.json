@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Capsule · Chat history",
   "description": "Collect ChatGPT, Gemini and Doubao web chats or preview a selected conversation.",
-  "version": "0.7.13",
+  "version": "0.7.14",
   "permissions": ["activeTab", "scripting"],
   "optional_permissions": ["nativeMessaging"],
   "optional_host_permissions": ["https://chatgpt.com/*", "https://gemini.google.com/*", "https://www.doubao.com/*"],

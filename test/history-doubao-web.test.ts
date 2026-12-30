@@ -19,15 +19,18 @@ type Page={messages:unknown[];has_more?:boolean;regen_messages?:Record<string,un
 
 // Execute the serialized reader without any variables from the importing
 // module. No account, persistent storage, or live requests are available.
-function fixture(url=target,pages:(Page|number|string)[]=[]){
+function fixture(url=target,pages:(Page|number|string|Error|Response)[]=[],globals:Record<string,unknown>={}){
   const location=new URL(url);
   const calls:any[]=[];
   const read=runInNewContext('('+doubaoChat.toString()+')',{
     location,crypto,TextEncoder,TextDecoder,AbortSignal,document:{readyState:'complete'},
     setTimeout:(fn:()=>void)=>fn(),
+    ...globals,
     fetch:async (endpoint:string,options:RequestInit)=>{
       calls.push({endpoint,options,query:JSON.parse(String(options.body)).uplink_body.pull_singe_chain_uplink_body});
       const page=pages.shift();
+      if(page instanceof Error)throw page;
+      if(page instanceof Response)return page;
       if(typeof page==='number')return new Response('',{status:page});
       if(typeof page==='string')return new Response(page);
       return Response.json({downlink_body:{pull_singe_chain_downlink_body:page}});
@@ -35,6 +38,108 @@ function fixture(url=target,pages:(Page|number|string)[]=[]){
   });
   return {read,calls,location};
 }
+
+test('Doubao recovers a transient network failure without skipping the chat',async()=>{
+  const {read,calls}=fixture(target,[new TypeError('secret'),{messages:[message(1)]}]);
+  const result=await read(target,false,null,true);
+  expect(result.error).toBeUndefined();
+  expect(calls).toHaveLength(2);
+  expect(calls[1].query).toEqual({...calls[0].query,limit:20});
+  expect(result.messages).toHaveLength(1);
+  expect(doubaoCounts(result)).toEqual({readType3:1,retryFirstPage:1,retryFetch:1,recovered:1});
+});
+
+test('Doubao rereads only the interrupted page of the selected chain',async()=>{
+  const interrupted=new Response(new ReadableStream({
+    start(controller){controller.enqueue(new TextEncoder().encode('{"secret":'));},
+    pull(controller){controller.error(new TypeError('secret'));},
+  }));
+  const {read,calls}=fixture(target,[{messages:[]},{messages:[message(3),message(2)],has_more:true},
+    interrupted,{messages:[message(2),message(1)],has_more:false}]);
+  const result=await read(target,false,null,true);
+  expect(result.messages.map((m:any)=>m.text)).toEqual(['message 1','message 2','message 3']);
+  expect(calls.map(c=>c.query.conversation_type)).toEqual([3,1,1,1]);
+  expect(calls[3].query).toEqual({...calls[2].query,limit:20});
+  expect(calls[3].query.anchor_index).toBe(2);
+  expect(doubaoCounts(result)).toEqual({readType1:1,retryLaterPage:1,retryStream:1,recovered:1});
+  expect(JSON.stringify(result)).not.toContain('secret');
+});
+
+test('Doubao limits retries and never imports a partial chain or an exception',async()=>{
+  const timeout=Object.assign(new Error('secret'),{name:'TimeoutError'});
+  const failure=fixture(target,[{messages:[message(2)],has_more:true},timeout,new TypeError('secret'),{messages:[message(1)]}]);
+  const result=await failure.read(target,false,null,true);
+  expect(result.error).toBe('network');
+  expect(doubaoCounts(result)).toEqual({failedType3:1,retryLaterPage:1,retryTimeout:1,fetch:1});
+  expect(failure.calls).toHaveLength(3);
+  expect(JSON.stringify(result)).not.toMatch(/secret|message |turn-|9234567890123456789/);
+  const invalid=fixture(target,[new Response(new Uint8Array([255])),{messages:[message(1)]}]);
+  expect((await invalid.read(target)).issue).toBe('encoding');
+  expect(invalid.calls).toHaveLength(1);
+  const manual=fixture(target,[timeout,{messages:[message(1)]}]);
+  expect((await manual.read(target)).coverage).toEqual({initial:1,reason:'settled'});
+});
+
+test('Doubao abandons a pending retry on navigation, cancellation or a site pause',async()=>{
+  for(const reason of ['page','stop','rateLimited']){
+    let paused=false;
+    const {read,calls,location}=fixture(target,[new TypeError('secret'),{messages:[message(1)]}],{
+      setTimeout:(fn:()=>void)=>{
+        if(reason==='page')location.pathname='/chat/2';
+        paused=reason==='rateLimited';
+        fn();
+      },
+      chrome:{runtime:{sendMessage:async()=>reason!=='stop'}},
+      capsuleSiteLimit:()=>paused?{error:'rateLimited'}:undefined,
+    });
+    expect((await read(target,false,'job',true)).error).toBe(reason==='stop'?'page':reason);
+    expect(calls).toHaveLength(1);
+  }
+});
+
+test('Doubao shares one retry across first-page probes and still honors access checks',async()=>{
+  const interrupted=new TypeError('secret');
+  const first=fixture(target,[interrupted,{messages:[]},interrupted,{messages:[message(1)]}]);
+  expect(doubaoCounts(await first.read(target,false,null,true))).toEqual({failedType1:1,retryFirstPage:1,retryFetch:1,fetch:1});
+  expect(first.calls.map(c=>c.query.conversation_type)).toEqual([3,3,1]);
+  for(const [status,error] of [[401,'access'],[403,'access'],[429,'rateLimited']] as const){
+    const {read,calls}=fixture(target,[interrupted,status,{messages:[message(1)]}]);
+    expect((await read(target)).error).toBe(error);
+    expect(calls.map(c=>c.query.conversation_type)).toEqual([3,3]);
+  }
+});
+
+test('a smaller retry page with no end flag must still reach the oldest messages',async()=>{
+  const rows=Array.from({length:20},(_,i)=>message(21-i));
+  const {read,calls}=fixture(target,[503,{messages:rows},{messages:[message(2),message(1)]}]);
+  const result=await read(target,false,null,true);
+  expect(calls.map(c=>c.query.limit)).toEqual([50,20,20]);
+  expect(calls.at(-1).query.anchor_index).toBe(2);
+  expect(result.messages).toHaveLength(21);
+  expect(result.messages[0].text).toBe('message 1');
+  expect(doubaoCounts(result)).toEqual({readType3:1,retryFirstPage:1,retryTemporary:1,recovered:1});
+  const twice=fixture(target,[503,{messages:rows},new TypeError('private'),{messages:[message(1)]}]);
+  const failed=await twice.read(target,false,null,true);
+  expect(failed.error).toBe('network');
+  expect(failed.messages).toBeUndefined();
+  expect(twice.calls).toHaveLength(3);
+});
+
+test('Doubao never retries explicit aborts, Retry-After or malformed input',async()=>{
+  for(const [response,issue] of [
+    [new Response('',{status:503,headers:{'Retry-After':'60'}}),'http'],
+    [Object.assign(new Error('private'),{name:'AbortError'}),'aborted'],
+    [new Error('private'),'reader'],
+    [new Response(new Uint8Array([0xe2,0x82])),'encoding'],
+    [new Response('{"private":'),'json'],
+  ] as const){
+    const {read,calls}=fixture(target,[response,{messages:[message(1)]}]);
+    const result=await read(target,false,null,true);
+    expect(result.issue).toBe(issue);
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(result)).not.toContain('private');
+  }
+});
 
 test('Doubao reads only the selected tab and returns only ordered, visible text and message times',async()=>{
   const alternate={...message(4),message_id:'chosen',content_block:[

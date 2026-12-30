@@ -40,7 +40,7 @@ export function observeSidebar(site, key) {
             const stamp = row[5];
             const valid = Array.isArray(stamp) && stamp.length === 2 && Number.isInteger(stamp[0]) &&
               stamp[0] >= 946684800 && stamp[0] < 4102444800 && Number.isInteger(stamp[1]) &&
-              stamp[1] > 0 && stamp[1] < 1e9;
+              stamp[1] >= 0 && stamp[1] < 1e9;
             record(row[0].slice(2),valid ? stamp[0]+"."+String(stamp[1]).padStart(9,"0") : null);
           }
         }
@@ -51,7 +51,7 @@ export function observeSidebar(site, key) {
     if (!active || !response.ok || !response.url.startsWith(site + "/")) return;
     const url = new URL(response.url);
     if (chat ? url.pathname !== "/backend-api/conversations" :
-        !url.pathname.endsWith("/batchexecute") || url.searchParams.get("rpcids") !== "MaZiqc") return;
+        !url.pathname.endsWith("/batchexecute") || !url.searchParams.get("rpcids")?.split(",").includes("MaZiqc")) return;
     const reader = response.clone().body?.getReader();
     if (!reader) return;
     try {

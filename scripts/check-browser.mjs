@@ -150,6 +150,7 @@ try{
       // A resource that never completes keeps Chrome's status at loading.
       if(url==='https://chatgpt.com/slow-image')return;
       const body=typeof mock[url]==='function'?mock[url](m.params.request):mock[url]??'';
+      if(body===null)return send('Fetch.failRequest',{requestId:m.params.requestId,errorReason:'ConnectionReset'},m.sessionId);
       await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:limitedPages.has(url)?429:verificationPages.has(url)?403:body?200:404,
         responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],
         body:Buffer.from(body).toString('base64')},m.sessionId);
@@ -272,11 +273,14 @@ try{
   mock[doubao+'/chat/'+longId]=mock[doubao+'/chat/'];
   const endpoint=doubao+'/im/chain/single?aid=497858&device_platform=web&version_code=20800&doubao_device_platform=web'+
     '&real_aid=497858&pkg_type=release_version&samantha_web=1&web_platform=browser&use-olympus-account=1';
-  const pages=[];
+  const pages=[],attempts=[];
   mock[endpoint]=request=>{
     assert.equal(request.method,'POST');
     const query=JSON.parse(request.postData).uplink_body.pull_singe_chain_uplink_body;
     assert.equal(query.conversation_id,longId);
+    attempts.push(query.anchor_index);
+    if(attempts.length===2)return null; // Disconnect after the first complete page.
+    if(attempts.length===3)assert.equal(query.limit,20);
     pages.push(query.anchor_index);
     const overlap={message_id:'2',index_in_conv:2,sender_type:2,create_time:1767225600,
       content_block:[{content:{text_block:{text:'答复'}}}]};
@@ -303,6 +307,9 @@ try{
   assert.equal(await doubaoPage.evaluate('document.getElementById("found").textContent'),'1');
   assert.equal(await doubaoPage.evaluate('document.querySelectorAll("#dates a,#exports input").length'),0);
   const [doubaoHit]=webCli('history','--harness','doubao-web').items;
+  assert.deepEqual(attempts,[Number.MAX_SAFE_INTEGER,2,2]);
+  const retry=await doubaoPage.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json()).then(log=>log.sites[0].doubao)');
+  assert.deepEqual(retry,{readType3:1,retryLaterPage:1,retryFetch:1,recovered:1});
   assert.equal(doubaoHit.title,'合成会话');
   assert.deepEqual(webCli('history','--session',doubaoHit.id).items.map(m=>m.text),['合成提问','答复','没有日期']);
   assert.equal(webCli('history','--status','--year','2026').annual.clients['doubao-web'].messages,1);
@@ -677,13 +684,13 @@ try{
   })()`);
   assert.deepEqual(clockRows,['2025-12-31T23:59:59.998Z','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.001Z',null,null]);
   const gemHome='https://gemini.google.com/u/3/app';
-  const api=gemHome+'/batchexecute?rpcids=hNvQHb';
+  let api=gemHome+'/batchexecute?rpcids=MaZiqc%2ChNvQHb';
   const activity=(chat,id,s,n=0)=>[['c_'+chat,'r_'+id],null,null,null,[s,n]];
-  mock[api]=JSON.stringify([['wrb.fr','hNvQHb',JSON.stringify([[
+  mock[api]=JSON.stringify([['wrb.fr','MaZiqc','{}'],['wrb.fr','hNvQHb',JSON.stringify([[
     activity('abc','1f',1767225599,999999999),activity('other','2f',1767225600),
     activity('abc','3f',1767225600,1000000000),activity('abc','4f',1767225601),activity('abc','4f',1767225602),
   ]])]]);
-  mock[gemHome]=`<nav><a href="${gemHome}/abc">selected</a></nav>
+  mock[gemHome]=`<nav><a href="${gemHome}/abc/">selected</a></nav>
     <infinite-scroller></infinite-scroller><script>
     window.before=window.fetch;
     document.querySelector('a').onclick=async e=>{
@@ -717,6 +724,7 @@ try{
   // would miss the activity clock. Late rendering also changes the text
   // of a previously visible turn while earlier messages are prepended.
   const older=gemHome+'/def';
+  api=gemHome+'/batchexecute?rpcids=hNvQHb';
   mock[api]=JSON.stringify([['wrb.fr','hNvQHb',JSON.stringify([[
     activity('def','a1',1767225600),activity('def','a2',1767225601),
   ]])]]);

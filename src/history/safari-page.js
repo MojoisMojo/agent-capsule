@@ -49,20 +49,23 @@ async function navigate(key,url,{list,chat,gemini,verify}){
     if(!allowed())return {error:'login'};
     // Some Gemini links have been scrolled out of a virtualized sidebar.
     const end=Date.now()+60000;
-    let idle=0,previous=-1;
+    let idle=0,previous=-1,rewind=true;
     while(Date.now()<end){
       const limit=window.capsuleSiteLimit();
       if(limit)return limit;
-      const step=await list(null,null,true,url);
+      const step=await list(null,null,true,url,null,rewind);
       if(!allowed())return {error:'login'};
+      if(step?.error)return step;
       if(!step || step==='found')break;
-      if(step.count!==previous)idle=0;
+      if(step.rewound)rewind=false;
+      if(step.count!==previous || step.moved)idle=0;
       else if(++idle>=24)break;
       previous=step.count;
       await new Promise(resolve=>setTimeout(resolve,step.moved?120:350));
     }
-    window.capsulePreviousGemini=new Set([...document.querySelectorAll('user-query,model-response')]
-      .filter(el=>el.checkVisibility()).map(el=>el.parentElement?.id).filter(Boolean));
+    const old=[...document.querySelectorAll('user-query,model-response')].filter(el=>el.checkVisibility());
+    window.capsulePreviousGeminiNodes=new WeakSet(old);
+    window.capsulePreviousGemini=new Set(old.map(el=>el.parentElement?.id).filter(Boolean));
     if(gemini(url,key+'-activity'))return {opened:true};
   }
   location.assign(url);
