@@ -1,3 +1,4 @@
+import {productSources} from '../source-files.ts';
 import {auditMessagesStream,defaultClaudeModel,paidClaudeOptions,paidMessagesRequest} from './anthropic-continuation.ts';
 import {benchmarkOption} from '../environment.ts';
 import {claudePlan,codingTools} from './claude-runtime.ts';
@@ -51,7 +52,7 @@ mkdirSync(root,{recursive:true});
 const output=resolve(values.output??join(root,'report.json'));
 const model=paidClaude?.model ?? (deepseekLive?(benchmarkOption('MODEL')??'deepseek-flash'):'scripted-native-provider');
 const hash=(file:string)=>createHash('sha256').update(readFileSync(file)).digest('hex');
-const sourceFiles=()=>[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
+const sourceFiles=()=>[...productSources(project),
   ...readdirSync(import.meta.dir).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/native-coding/'+file)].sort();
 const hashes=()=>Object.fromEntries([...sourceFiles(),...(all?['benchmark/probes/codex-host.ts']:[]),...(four?['lib/cli.js','lib/pi.js','lib/dsh.js']:[])].map(file=>[file,hash(join(project,file))]));
 const sourceHashes=hashes();

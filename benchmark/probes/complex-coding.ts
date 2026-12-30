@@ -1,3 +1,4 @@
+import {productSources} from '../source-files.ts';
 import {benchmarkOption} from '../environment.ts';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
@@ -30,7 +31,7 @@ const output=resolve(values.output??join(root,'report.json'));
 const rgModule=await import(pathToFileURL(join(resolve(runtimes.dsh),'packages/fs/tool-fs-search/node_modules/@vscode/ripgrep/lib/index.js')).href);
 const rgPath=rgModule.rgPath as string;
 assert(existsSync(rgPath));
-const sourceFiles=[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
+const sourceFiles=[...productSources(project),
   ...readdirSync(join(project,'benchmark/native-coding')).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/native-coding/'+file),
   'benchmark/probes/complex-fixture.ts','benchmark/probes/complex-case.ts','benchmark/probes/complex-coding.ts'].sort();
 const hash=(file:string)=>createHash('sha256').update(readFileSync(file)).digest('hex');

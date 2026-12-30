@@ -1,3 +1,4 @@
+import {productSources} from '../source-files.ts';
 import {benchmarkOption} from '../environment.ts';
 import assert from 'node:assert/strict';
 import {mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -18,7 +19,7 @@ mkdirSync(root,{recursive:true});
 const caseFile=join(import.meta.dir,'streaming-case.ts');
 const cli=join(project,'src/cli.ts');
 const steps:any[]=[];
-const sourceFiles=[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
+const sourceFiles=[...productSources(project),
   'integrations/pi/index.ts','integrations/dsh/index.ts','test/runtime-runner.ts','scripts/test.ts',
   ...readdirSync(import.meta.dir).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/probes/'+file)];
 const hashes=()=>Object.fromEntries(sourceFiles.map(file=>[file,createHash('sha256').update(readFileSync(join(project,file))).digest('hex')]));

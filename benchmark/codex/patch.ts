@@ -1,7 +1,8 @@
 // Trusted coordinator only. All harnesses, generated commands and migration run under srt.
+import {productSources} from '../source-files.ts';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join,relative,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runSandboxed} from '../../src/sandbox.ts';
@@ -14,7 +15,7 @@ const [output,pi,dsh,codex]=args;
 assert(relative(project,output).startsWith('..'+sep),'Keep raw requests outside the product checkout');
 mkdirSync(output,{recursive:true});
 const root=mkdtempSync(join(output,'run-'));
-const sources=readdirSync(join(project,'src')).filter(f=>f.endsWith('.ts')).map(f=>'src/'+f)
+const sources=productSources(project)
   .concat(['benchmark/probes/codex-host.ts','benchmark/native-coding/runtime.ts','benchmark/native-coding/schema.ts',
     ...['fixture','host','provider','reverse'].map(name=>'benchmark/codex/patch-'+name+'.ts'),'benchmark/codex/patch.ts']).sort();
 function pin(checkout:string,expected:string){

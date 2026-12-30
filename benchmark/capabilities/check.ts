@@ -365,7 +365,9 @@ export function validateNativeTools(profile:any,reports:Record<string,any>,matri
     return report;
   };
   const harnesses=(report:any)=>{for(const id of profile.harnesses)assert.equal(report.harnesses[id].revision,revisions[id]);};
-  const codingSources=['src/image.ts','src/convert-stream.ts','src/dialect-stream.ts','src/tool-dialects.ts','src/tool-dialects-edit.ts',
+  const conversionSources=historical?['src/convert-stream.ts','src/dialect-stream.ts']:
+    ['src/migration/conversion/stream.ts','src/migration/conversion/dialect.ts'];
+  const codingSources=['src/image.ts',...conversionSources,'src/tool-dialects.ts','src/tool-dialects-edit.ts',
     'src/tool-dialects-dsh-edit.ts','src/tool-dialects-catalog.ts','src/tool-provenance.ts','src/migration-state.ts','benchmark/native-coding/runtime.ts',
     'benchmark/native-coding/cases.ts','benchmark/native-coding/schema.ts'];
   const sandboxStages=(report:any)=>{
