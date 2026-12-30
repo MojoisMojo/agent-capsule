@@ -11,6 +11,7 @@ import {claudeFromView} from '../src/harnesses/claude/import.ts';
 import {Store} from '../src/store.ts';
 import {save} from '../src/image.ts';
 import {validateNativeStream} from '../src/harnesses/formats.ts';
+import {foldResult} from '../src/migration/tools/result.ts';
 
 const roots:string[]=[];
 function dir(){const d=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'codex-rollout-'));roots.push(d);return d;}
@@ -145,6 +146,54 @@ test('Codex process history survives Claude transcript capture without copying t
   const image=store.image(save(store,{harness:'claude',workspace,session}).image);
   const again=image.view.messages.map(id=>store.json<RecordValue>(id)).find(row=>row.role==='toolResult');
   expect(again).toMatchObject({isError:true,details:{processStatus:{source:'capsule-history',state:'exited',exitCode:7}}});
+});
+
+test('Codex folded shell results retain the call-bound exit across native recapture',()=>{
+  const cases:[string,RecordValue][]=[
+    ['exec_command',{cmd:'check'}],['shell_command',{command:'check'}],
+    ['shell',{command:['check']}],['write_stdin',{session_id:42,chars:''}],
+    ['functions.shell_command',{command:'check'}],
+  ];
+  for(const [name,args] of cases){
+    const call={type:'toolCall',id:'a',name,arguments:args};
+    const result={role:'toolResult',toolCallId:'a',toolName:name,isError:false,content:'private output'};
+    const folded=foldResult('codex',call,result,1024,'/work',undefined,7);
+    const rows=[...codexFromView([{role:'assistant',content:[call]},folded],'/work','example',[])];
+    const output=rows.find(r=>(r.payload as RecordValue).type==='function_call_output')!;
+    expect(output.capsuleProcessStatus).toEqual({version:1,callId:'a',state:'exited',exitCode:7});
+    expect(JSON.stringify(output.payload)).not.toContain('private output');
+    const [again]=commandResults(rows);
+    expect(again).toMatchObject({isError:true,details:{processStatus:{source:'capsule-history',state:'exited',exitCode:7}}});
+    const [native]=commandResults([...rows,commandEnd('a',0)]);
+    expect(native.isError).toBe(false);
+    const custom=meta();
+    (custom.payload as RecordValue).dynamic_tools=[{name}];
+    const [shadowed]=commandResults([custom,...rows.slice(1)]);
+    expect(shadowed.details).toBeUndefined();
+    const unrelated=[...codexFromView([{role:'assistant',content:[{...call,name:'read_file'}]},folded],'/work','other',[])];
+    expect(unrelated.some(row=>row.capsuleProcessStatus)).toBe(false);
+  }
+});
+
+test('Codex source-bound local shell calls retain outcomes without copying user or env into the View',()=>{
+  const frame='Exit code: 7\nWall time: 0.2 seconds\nOutput:\ncheck';
+  const bindings:RecordValue[]=[{env:{}},{env:{LABEL:'private-env'}},{user:'private-user'}];
+  for(const fields of bindings){
+    const call=codexRecord('response_item',{type:'local_shell_call',status:'completed',id:'legacy',call_id:null,
+      action:{type:'exec',command:['check'],...fields}});
+    const rows=[meta(),call,commandOutput('legacy',frame)];
+    const captured=spool(rows);
+    const view=[...rowsFromFile(captured.messagesPath)];
+    expect(view[0].content[0]).toMatchObject({name:'local_shell_call',arguments:{command:['check']}});
+    expect(JSON.stringify(view)).not.toMatch(/private-env|private-user/);
+    expect(view[1]).toMatchObject({isError:true,details:{processStatus:{state:'exited',source:'codex-frame',exitCode:7}}});
+    const [again]=commandResults([...codexFromView(view,'/work','example',[])]);
+    expect(again).toMatchObject({toolName:'local_shell_call',isError:true,details:{processStatus:{source:'capsule-history',exitCode:7}}});
+    const [withEvent]=commandResults([...rows,commandEnd('legacy',7)]);
+    expect(withEvent).toMatchObject({isError:true,details:{processStatus:{source:'codex-exec-command-end',exitCode:7}}});
+    const [success]=commandResults([...rows,commandEnd('legacy',0)]);
+    expect(success.isError).toBe(false);
+  }
 });
 
 test('Codex keeps enclosing tool errors distinct from a child exit on recapture',()=>{

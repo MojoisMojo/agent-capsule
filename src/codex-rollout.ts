@@ -1,6 +1,6 @@
 import {previousTurnNote,unansweredNote} from './migration/capture/boundary.ts';
 import {desktopMessages,humanInput,humanPreview,submittedText} from './desktop-text.ts';
-import {codexExitIndex,codexResult} from './migration/tools/result.ts';
+import {codexExitIndex,codexResult,codexShellName} from './migration/tools/result.ts';
 import {omittedShellBody,processReceipt,receiptStatus} from './process-status.ts';
 import {DatabaseSync} from './sqlite.ts';
 import {codexBuiltinName,codexBuiltinNames} from './harnesses/codex/builtins.ts';
@@ -380,7 +380,7 @@ export function projectCodexItem(p:RecordValue,pending:CodexPending,emit:(value:
     // tool provenance are available. Stdout may contain arbitrary examples.
     // A calls-only export can retain an error bit but no exit code. Accept
     // this annotation only on the omitted result of the associated shell call.
-    const imported=name==='exec_command'&&p.type==='function_call_output'&&row?.agentGoImport===1;
+    const imported=!!codexShellName(name)&&p.type==='function_call_output'&&row?.agentGoImport===1;
     const receipt=imported?row.capsuleProcessStatus:undefined;
     const omittedError=imported?row.capsuleOmittedError:undefined;
     const omitted=receipt===undefined&&
@@ -885,7 +885,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
   yield row('session_meta',{id:codexId(sessionId),timestamp:desktopTime??codexTimestamp,cwd,originator:desktopTime?'agent-capsule':'codex_exec',cli_version:CODEX_VERSION,source:desktopTime?'cli':'exec'});
   let turn:string|undefined,ordinal=0;
   let importedContextDisplayed=false;
-  const pending=new Map<string,string>();
+  const pending=new Map<string,{kind:string;name:string}>();
   for(const message of messages) {
     const role=String(message.role);
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
@@ -901,14 +901,16 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       yield row('event_msg',{type:'task_started',turn_id:turn});
     }
     if(role==='toolResult') {
-      const id=field(message,'toolCallId'), kind=pending.get(id);
-      if(!kind)reject('CODEX_UNPAIRED_OUTPUT',id);
+      const id=field(message,'toolCallId'), call=pending.get(id);
+      if(!call)reject('CODEX_UNPAIRED_OUTPUT',id);
+      const {kind,name}=call;
       pending.delete(id);
       const output=images.length?content.map(block=>record(block)&&block.type==='image'?imageInput(block):
         {type:'input_text',text:record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)}):
         content.map(block=>record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)).join('\n');
       let annotation:RecordValue={};
-      if(kind==='function_call'&&message.toolName==='exec_command'){
+      const shell=codexShellName(name);
+      if(kind==='function_call'&&shell&&shell===codexShellName(message.toolName)){
         annotation=processReceipt(message,true);
         if(message.isError===true&&omittedShellBody(output)&&
           (!annotation.capsuleProcessStatus||record(annotation.capsuleProcessStatus)&&annotation.capsuleProcessStatus.state==='unknown'))
@@ -936,7 +938,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
         yield* flush();
         const name=field(block,'name'),id=field(block,'id'),args=block.arguments;
         const kind=name==='apply_patch'?'custom_tool_call':'function_call';
-        pending.set(id,kind);
+        pending.set(id,{kind,name});
         yield row('response_item',{type:kind,name,call_id:id,...(kind==='custom_tool_call'&&record(args)?{input:field(args,'input')}:{arguments:JSON.stringify(args)})});
       } else if(block.type==='thinking') {
         yield* flush();

@@ -42,12 +42,20 @@ export function codexExitIndex(db:DatabaseSync,rows:Iterable<RecordValue>,active
   return (id:string)=>get.get(id)?.code;
 }
 
+// A local shell carrying an environment or OS user stays source-bound.
+// Recognizing its outcome does not make the invocation portable.
+export function codexShellName(name:unknown){
+  if(typeof name!=='string')return;
+  const tool=name.replace(/^functions\./,'');
+  if(tool==='exec_command'||tool==='shell_command'||tool==='shell'||tool==='write_stdin'||tool==='local_shell_call')return tool;
+}
+
 function shellTool(harness:Harness,name:string,args:RecordValue):boolean {
   if(harness==='pi'||harness==='dsh')return name==='bash'&&typeof args.command==='string';
-  const n=name.replace(/^functions\./,'');
+  const n=codexShellName(name);
   if(n==='exec_command')return typeof args.cmd==='string';
   if(n==='shell_command')return typeof args.command==='string';
-  if(n==='shell')return Array.isArray(args.command);
+  if(n==='shell'||(harness==='codex'&&n==='local_shell_call'))return Array.isArray(args.command);
   return n==='write_stdin'&&integer(args.session_id);
 }
 
