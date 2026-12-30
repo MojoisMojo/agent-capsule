@@ -14,6 +14,7 @@ import {browserPlan,startBrowser} from './history/browser-recall.ts';
 import {isWebRange} from './history/browser-launch.ts';
 import {historyReaders} from './history/clients.ts';
 import {collectionSelection} from './history/harness-scope.ts';
+import {collectLocalRoam} from './history/local.ts';
 import {collectHistory,historyText,type Receipt} from './history/collect.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
@@ -84,7 +85,7 @@ function historyNotice(receipt:Receipt|Awaited<ReturnType<typeof transferHistory
   const {directory,machine,status,complete,partial}=receipt;
   const issues=receipt.sources.filter(s=>s.status!=='complete').length;
   return JSON.stringify({directory,machine,status,complete,partial,
-    sourcesWithGaps:issues,web:receipt.web,lookup});
+    sourcesWithGaps:issues,warnings:receipt.warnings,web:receipt.web,lookup});
 }
 
 export function operations(bridge:{verify():void; activate:Activate;registerDsh:NonNullable<HostGrabOptions['registerDsh']>}) {
@@ -103,6 +104,11 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
         scope=[];
       }
       const selected=values?collectionSelection(values):undefined;
+      if(selected?.roam){
+        if(!Array.isArray(scope) || scope.length)throw new Error('Pi Roam History requires a local scan.');
+        const receipt=await collectLocalRoam(selected,cwd);
+        return {text:historyText(receipt,'/cap',false),notice:historyNotice(receipt)};
+      }
       const range=values?.['web-range'];
       if(range!==undefined && (typeof range!=='string' || !isWebRange(range) || !selected?.web.length))
         throw new Error('Choose a web source and a range of since, year or all.');
@@ -113,7 +119,8 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const receipt=selected && !selected.native.length && !selected.office.clients.length?undefined:
         await collectHistory(sshSources(scope,filter),undefined,undefined,cwd,filter,undefined,selected?.office);
       const link=await startBrowser(plan);
-      return {text:[receipt && historyText(receipt,'/cap',false),link.text].filter(Boolean).join('\n'),
+      const offer=!selected || String(values?.harness).trim().toLowerCase()==='all';
+      return {text:[receipt && historyText(receipt,'/cap',offer),link.text].filter(Boolean).join('\n'),
         notice:receipt?historyNotice(receipt):undefined};
     },
     sessions:async(options:Parameters<typeof querySessions>[0])=>{

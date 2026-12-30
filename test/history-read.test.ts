@@ -45,18 +45,22 @@ test('all profiles return only visible authored text with source time and no arc
   const header={type:'session_meta',payload:{id:'rollout'}};
   const event=(type:string,message:string)=>({timestamp:time,type:'event_msg',payload:{type,message}});
   const item=(role:string,body:string)=>({timestamp:time,type:'response_item',payload:{type:'message',role,content:[text(body)]}});
+  file('.codex/session_index.jsonl',[{id:'rollout',thread_name:'Old'},{id:'rollout',thread_name:'Build',updated_at:time},
+    {id:'rollout',thread_name:'PRIVATE',updated_at:'invalid'}],'broken tail');
   file('.codex/archived_sessions/2026/01/02/rollout-old.jsonl',[header,event('user_message','PRIVATE')]);
   file('.codex/sessions/2026/01/02/rollout-live.jsonl.zst',[header,item('user','PRIVATE'),event('user_message','question'),
     {type:'event_msg',payload:{type:'item_completed',item:{type:'UserMessage',content:[text('question')]}}},
     item('developer','PRIVATE'),item('assistant','answer'),event('agent_message','answer'),event('task_complete','PRIVATE'),
     event('user_message','question')]);
   file('.claude/projects/demo/log.jsonl',[
+    {type:'custom-title',customTitle:'Review'},{type:'ai-title',aiTitle:'Generated'},
     {type:'user',uuid:'meta',isMeta:true,message:{role:'user',content:'PRIVATE'}},
     {type:'user',uuid:'u',timestamp:time,message:{role:'user',content:[{type:'tool_result',content:'PRIVATE'},text('question')]}},
     {type:'assistant',uuid:'a',timestamp:time,message:{role:'assistant',content:answer}}]);
-  file('.pi/agent/sessions/--demo--/p.jsonl',pi('p'));
+  file('.pi/agent/sessions/--demo--/p.jsonl',[...pi('p'),{type:'session_info',name:'Demo'}]);
   file('.dsh/sessions/_no-cwd/example/session.v4.jsonl',[
     {type:'session',version:4,id:'example'},
+    {type:'session/title',data:{title:'Plan'}},
     {type:'user/message',time:1,seq:0,surfaceOp:'append',data:{role:'user',source:{kind:'runtime'},content:'PRIVATE'}},
     {type:'user/message',time:2,seq:1,surfaceOp:'append',data:{role:'user',source:{kind:'user'},content:'PRIVATE'}},
     {type:'user/message',time:3,seq:2,surfaceOp:{op:'replace',startSeq:1,endSeq:1},data:{role:'user',source:{kind:'user'},content:'question'}},
@@ -73,6 +77,8 @@ test('all profiles return only visible authored text with source time and no arc
   for(const session of result){
     if(!('messages' in session))throw new Error(JSON.stringify(session));
     const {harness,messages}=session;
+    const titles:Record<string,string>={codex:'Build',claude:'Review',pi:'Demo',dsh:'Plan'};
+    expect(session.title).toBe(titles[harness]);
     expect(messages.map(m=>m.text)).toEqual(harness==='codex'?['question','answer','question']:['question','answer']);
     expect(messages[0].time).toBe(harness==='pi'?123:harness==='dsh'?3:time);
     expect(session.gaps).toEqual([]);
@@ -89,9 +95,9 @@ test('workspace-free Antigravity chats and linked prefixes remain readable witho
   chat(base,[0]);chat(child,[8,9]);chat(hole,[10,12]);
   const db=new DatabaseSync(join(root,'conversation_summaries.db'));
   try{
-    db.exec('CREATE TABLE conversation_summaries(conversation_id TEXT,step_count INTEGER,workspace_uris TEXT);'+
+    db.exec('CREATE TABLE conversation_summaries(conversation_id TEXT,step_count INTEGER,workspace_uris TEXT,title TEXT);'+
       'CREATE TABLE conversation_parents(conversation_id TEXT,parent_id TEXT);');
-    db.prepare("INSERT INTO conversation_summaries VALUES(?,1,'[]')").run(base);
+    db.prepare("INSERT INTO conversation_summaries VALUES(?,1,'[]','Design')").run(base);
     for(const id of [child,hole])db.prepare('INSERT INTO conversation_parents VALUES(?,?)').run(id,base);
   }finally{db.close();}
   expect(()=>readSummary(root,base)).toThrow();
@@ -102,7 +108,8 @@ test('workspace-free Antigravity chats and linked prefixes remain readable witho
   const target=join(home,'receiver');
   await importHistory(packed.file,false,target);
   for(const dir of [home,target]){
-    const parentId=searchHistory([base],{},dir).items[0].id;
+    const {id:parentId,title}=searchHistory([base],{},dir).items[0];
+    expect(title).toBe('Design');
     expect(searchHistory([child],{},dir).items[0]).toMatchObject({parentId,gaps:['linked-prefix']});
     expect(searchHistory([hole],{},dir).items[0].gaps).toContain('missing-steps');
   }
@@ -186,7 +193,9 @@ test('repeated CLI collection authenticates compressed inputs and repairs a chan
   write('first');
   const initial=run();
   expect(initial.version).toHaveLength(64);
+  file('.codex/session_index.jsonl',[{id:'solo',thread_name:'Renamed'}]);
   expect(run()).toEqual(initial);
+  expect(searchHistory([],{},join(home,'.capsule')).items[0].title).toBe('Renamed');
   writeFileSync(initial.path,'untrusted');
   expect(run()).toEqual(initial);
   write('other');
@@ -199,10 +208,15 @@ test('repeated CLI collection authenticates compressed inputs and repairs a chan
 test('custom Pi locations, edits, independent branches and exact formatting survive',()=>{
   const body='  line 1\n  line 2\n';
   file('.pi/agent/settings.json',[{sessionDir:join(home,'custom')}]);
-  file('custom/a.jsonl',[...pi('a'),{type:'context_edit',targetId:'1',replacement:{content:body}},
+  file('custom/a.jsonl',[...pi('a'),{type:'context_edit',id:'edit',parentId:'2',targetId:'1',replacement:{content:body}},
     {type:'message',id:'3',parentId:'1',message:{role:'assistant',content:answer}}]);
   const sessions=scan() as Session[];
-  expect(sessions[0].messages.map(m=>m.text)).toEqual([body,'answer','answer']);
+  expect(sessions).toHaveLength(2);
+  const main=sessions.find(s=>!s.linkedParent)!;
+  const branch=sessions.find(s=>s.linkedParent===main.id)!;
+  expect(main.messages.map(m=>m.text)).toEqual(['question','answer']);
+  expect(branch.messages.map(m=>m.text)).toEqual([body,'answer']);
+  expect(branch.messages.every(m=>m.sidechain)).toBe(true);
 });
 
 test('a missing inherited parent and a broken database are reported without raw details',()=>{

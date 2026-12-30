@@ -14,7 +14,7 @@ export const stageNames:Record<Stage,string>={
 export function byteSize(bytes:number){
   const units=['B','KiB','MiB','GiB','TiB'];
   let i=0;
-  while(bytes>=1024 && i<units.length-1){bytes/=1024;i++;}
+  while(i<units.length-1 && (bytes>=1024 || (i>0 && Number(bytes.toFixed(1))>=1024))){bytes/=1024;i++;}
   return (i?bytes.toFixed(1):String(bytes))+' '+units[i];
 }
 

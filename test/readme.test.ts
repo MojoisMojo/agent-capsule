@@ -6,8 +6,101 @@ import {cliContract,examples,quickstart} from '../scripts/readme-commands.ts';
 
 const project=resolve(import.meta.dir,'..'),cli=join(project,'src/cli.ts');
 const pages=['README.md','README.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
+const genericSkill='skills/agent-capsule/SKILL.md';
+const skill=readFileSync(join(project,genericSkill),'utf8');
 const walkthrough='examples/quickstart/README.md';
 const offline=readFileSync(join(project,walkthrough),'utf8');
+const textPrompts=(section:string)=>[...section.matchAll(/^```text\n([\s\S]*?)\n```$/gm)].map(m=>m[1]);
+
+test('stable and preview installs use the shared guide and separate terminal commands',()=>{
+  const guide='https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/INSTALL.md';
+  for(const file of ['README.md','README.zh-CN.md']){
+    const names=file==='README.md'?['stable','preview']:['正式版','预览版'];
+    const main=readFileSync(join(project,file),'utf8').split(/^## (?:Install and update|安装和更新)$/m)[1].split(/^## /m)[0];
+    const dsh=readFileSync(join(project,'integrations/dsh',file),'utf8');
+    const plugin=dsh.split(/^## (?:Enable the plugin|启用插件)$/m)[1].split(/^## /m)[0];
+    const checkInstall=(requests:string[])=>{
+      expect(requests).toHaveLength(2);
+      for(const [index,prompt] of requests.entries()){
+        const [request,...links]=prompt.split('\n');
+        expect(links).toEqual([guide]);
+        expect(request).not.toContain('://');
+        expect(prompt.toLowerCase()).toContain(names[index]);
+        expect(prompt.toLowerCase()).not.toContain(names[1-index]);
+        expect(prompt).not.toMatch(/\bnpm\b|\bcap(?:\.cmd)? (setup|doctor)\b/);
+      }
+    };
+    const requests=textPrompts(main);
+    checkInstall(requests);
+    const agent=main.split('```text')[0];
+    expect(agent).toContain(file==='README.md'?'Option 1 · Ask your agent':'方式一 · 交给 Agent');
+    expect(main).toContain(file==='README.md'?'Option 2 · In a terminal':'方式二 · 在终端里');
+    for(const client of ['Codex','Claude Code','DeepSeek Harness','DSH','Pi','Antigravity'])expect(agent).toContain(client);
+    for(const prompt of requests)expect(prompt).toContain(file==='README.md'?'install or update to the latest':'安装或更新 Agent Capsule 最新的');
+    expect(main).toContain('Node.js 22');
+    expect(main).toContain('```sh\nnpm install -g agent-capsule@latest && cap setup && cap doctor\n```');
+    expect(main).toContain('@next');
+    expect(main).toContain('npm.cmd install -g agent-capsule@latest\ncap.cmd setup');
+    expect(main).toContain('`cap update`');
+    expect(main).toContain('`cap update --next`');
+    const installs=textPrompts(plugin);
+    checkInstall(installs);
+    for(const prompt of installs)expect(prompt).toContain('DSH');
+    for(const tag of ['latest','next'])expect(dsh).toContain('npm view agent-capsule@'+tag+' version');
+  }
+});
+
+test('the standalone skill ships with the CLI and can be imported without a native client',()=>{
+  const files=JSON.parse(readFileSync(join(project,'package.json'),'utf8')).files;
+  const recall='skills/codex/recall/README.md';
+  expect(files).toContain(genericSkill);
+  expect(files).toContain(recall);
+  const metadata=Bun.YAML.parse(skill.split(/^---$/m)[1]);
+  expect(metadata).toMatchObject({name:'agent-capsule',description:expect.any(String)});
+  expect(skill).toContain(recall);
+  expect(skill).not.toMatch(/~\/\.capsule|BypassSandbox|sandbox_permissions/);
+  const guide=readFileSync(join(project,'INSTALL.md'),'utf8');
+  expect(guide).toContain('https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/'+genericSkill);
+});
+
+test('quick start offers one receiving-client prompt and one multi-machine collection prompt',()=>{
+  for(const [i,page] of pages.entries()){
+    const start=page.split(/^## (?:Quick start|快速上手)$/m)[1].split(/^## /m)[0];
+    const [intro,move,collect]=start.split(/^### .+$/m);
+    expect(textPrompts(intro)).toHaveLength(0);
+    expect(move).toContain(i===0?'**Ask your agent**':'**在 Agent 里**');
+    expect(textPrompts(move)).toHaveLength(1);
+    const [request]=textPrompts(move);
+    expect(request).toContain(i===0?'list my recent sessions':'列出最近的会话');
+    expect(request).toContain(i===0?'pick one to move here':'选一段转到这里继续');
+    expect(quickstart(move)).toBe('cap sessions\ncap move 1 --to dsh');
+    expect(textPrompts(collect)).toHaveLength(1);
+    const [history]=textPrompts(collect);
+    expect(history).toStartWith(i===0?'Use cap to':'用 cap');
+    expect(history).toContain(i===0?'all my machines onto this computer':'所有机器上的聊天记录到本机');
+    expect(history).toContain(i===0?'too many, let me choose':'机器太多就让我选择');
+    expect(collect).toContain(i===0?'first import can take a while':'首次收集可能需要较长时间');
+    expect(collect).toContain(i===0?'original conversation':'原对话');
+    for(const prompt of [request,history])expect(prompt).not.toMatch(/https?:|\bnpm\b|\bcap (sessions|recall|history|move)\b|--[a-z]|SSH|ChatGPT|Gemini/);
+  }
+});
+
+test('both homepages keep the full year-end letter separate from the Recap skill',()=>{
+  for(const [i,page] of pages.entries()){
+    const review=page.split(/^### (?:Your year in review|年度汇总)$/m)[1].split(/^## /m)[0];
+    const year=textPrompts(review);
+    expect(year).toHaveLength(2);
+    const [letter,recap]=year;
+    expect(letter).toStartWith(i===0?'We’ve known each other for a long time.':'我们已经认识了很久，');
+    expect(letter).toContain(i===0?'Use cap to look beyond our most recent chats':'请不要局限于我们最近的聊天，使用 cap 尽可能回顾这一年来你所认识的我');
+    expect(letter).not.toMatch(/collect all my conversations|汇总今年的所有会话/i);
+    expect(letter).not.toMatch(/let me choose|先让我选择/i);
+    expect(letter).toContain(i===0?'a letter that’s truly for me':'一封真正写给我的');
+    expect(review).toContain('https://github.com/agentcapsule/recap');
+    expect(recap).toContain('agentcapsule/recap');
+    expect(recap).toContain('capsule-recap');
+  }
+});
 
 test('both languages keep chat instructions separate from terminal examples',()=>{
   for(const [i,guide] of ['docs/USAGE.md','docs/USAGE.zh-CN.md'].entries()){
@@ -16,13 +109,18 @@ test('both languages keep chat instructions separate from terminal examples',()=
     for(const name of ['Codex','Claude Code','DeepSeek Harness','Pi','Antigravity'])expect(chat).toContain(name);
     expect(chat).not.toMatch(/--[a-z]|`cap |`npm /);
     expect(text).not.toMatch(/\/cap\s|cap\.cmd setup --skills|cap\.cmd load --help/);
+    expect(text).toContain(i===0?'**In Agent**':'**在 Agent 里**');
     for(const page of [pages[i],text]){
+      expect(page).not.toMatch(/\*\*In chat\*\*|\*\*在聊天里\*\*/);
       expect(page).not.toMatch(/1\.3\.\d|source builds?|源码版|从当前分支构建|\.tgz/);
-      expect(page).toContain('cap recall --local');
-      expect(page).toContain('cap history "');
       expect(page).toContain('cap.cmd');
-      expect(page).toContain('ChatGPT');
     }
+    expect(Bun.markdown.html(pages[i])).toContain('href="'+guide+'"');
+    const search=text.split(/^## (?:Find past chats|日常汇总与回查)$/m)[1].split(/^## /m)[0];
+    expect(search).toContain('cap recall --local');
+    expect(search).toContain('cap history "');
+    expect(search).toContain('cap history --session');
+    expect(text).toContain('cap recall --host workstation');
     for(const phrase of ['WorkBuddy','Safari','Finder','SSH','cap.cmd setup','cap.cmd doctor'])expect(text).toContain(phrase);
   }
 });
@@ -30,7 +128,7 @@ test('both languages keep chat instructions separate from terminal examples',()=
 test('every README and usage guide command parses and each flag belongs to that subcommand',()=>{
   const verify=cliContract(cli);
   const guides=['docs/USAGE.md','docs/USAGE.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
-  for(const page of [...pages,...guides]){
+  for(const page of [...pages,...guides,skill]){
     const commands=examples(page);
     expect(commands.length).toBeGreaterThan(5);
     for(const command of commands) verify(command);

@@ -32,14 +32,16 @@ import * as render from './cli-render.ts';
 import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {collectHistory,historyText,recoverInterruptedHistory} from './history/collect.ts';
+import {collectLocalRoam} from './history/local.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
-import {chineseUI,webClients} from './history/web-coverage.ts';
+import {chineseUI,webClients,webZipSources} from './history/web-coverage.ts';
 import {collectionSelection} from './history/harness-scope.ts';
 import {historyReaders,localReaders} from './history/clients.ts';
 import {browserPlan,startBrowser} from './history/browser-recall.ts';
+import {isHistoryBusy} from './history/browser-failure.ts';
 import {browserDirectory,desktopAvailable,launchBrowser,isWebRange} from './history/browser-launch.ts';
 import {collectSafari,safariReceipt} from './history/safari.ts';
 import {connectBrowser} from './history/browser-setup.ts';
@@ -179,6 +181,11 @@ try {
       process.exit(0);
     }
     const explicit=values.harness!==undefined || values.profile!==undefined ? collectionSelection(values) : undefined;
+    if(explicit?.roam){
+      const receipt=await collectLocalRoam(explicit);
+      await printOutput(values.json?JSON.stringify(receipt):historyText(receipt,'cap',false));
+      process.exit(receipt.status==='failed'?1:0);
+    }
     const requested=optional('web-range');
     if(requested!==undefined && (!isWebRange(requested) ||
         tokens.filter(t=>t.kind==='option' && t.name==='web-range').length!==1))
@@ -209,10 +216,19 @@ try {
       process.exit(0);
     }
     const picking=scope==='choose' && interactive && !explicit;
-    const recover=()=>recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
-      '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
-    if(picking)recover();
-    const chosen=picking?await selectRecallSources(configuredHosts(),err,requested):undefined;
+    const recover=()=>{
+      try{
+        recoverInterruptedHistory(undefined,()=>{if(interactive)process.stderr.write(chineseUI()?
+          '正在检查上次收集留下的历史库日志…\n':'Checking the previous History transaction…\n');});
+      }catch(error){
+        // A live writer owns this journal. Defer the read without touching
+        // its transaction. The actual collection still requires a lock.
+        if(isHistoryBusy(error))return false;
+        throw error;
+      }
+      return true;
+    };
+    const chosen=picking?await selectRecallSources(configuredHosts(),err,requested,recover()):undefined;
     const range=requested??chosen?.range;
     const selection=scope==='choose'?chosen?.hosts??[]:scope;
     const {native,web,office}=explicit??(chosen && !chosen.readers.length ? {native:[],web:[],office:{clients:[]}} :
@@ -230,8 +246,10 @@ try {
     // Release the index lock before opening a browser or waiting for files.
     const {browser,browserError,text:link}=await startBrowser(plan);
     if(receipt||browser){
-      const text=[receipt && historyText(receipt,'cap',!plan && !chosen && !filter),link].filter(Boolean).join('\n');
-      await printOutput(values.json?JSON.stringify({...receipt,browser,browserError}):text);
+      const offer=!!receipt && receipt.status!=='failed' && (!chosen || chosen.implicit) &&
+        (!explicit || String(values.harness).trim().toLowerCase()==='all');
+      const text=[receipt && historyText(receipt,'cap',offer),link].filter(Boolean).join('\n');
+      await printOutput(values.json?JSON.stringify({...receipt,browser,browserError,webZipSources:offer?webZipSources:undefined}):text);
     }
     for(const client of chosen?.web??[])await guideWebImport(client);
     process.exit(receipt?.status==='failed'?1:0);
@@ -323,10 +341,10 @@ try {
       const {directory}=browserDirectory();
       const steps=chineseUI()?['打开 Chrome、Chromium、Edge 或 Brave 的扩展管理页。',
         '打开「开发者模式」（Edge 中叫「开发人员模式」）。',
-        '点击「加载未打包的扩展程序」（Edge 中叫「加载解压缩的扩展」），选择上面的文件夹。',
+        '把整个 extension 文件夹拖入扩展管理页，或点「加载未打包的扩展程序」（Edge 叫「加载解压缩的扩展」），在文件夹选择框中粘贴上方路径并确认。',
         '运行 cap recall 选择来源，浏览器会自动连接。']:['Open the extensions page in Chrome, Chromium, Edge or Brave.',
         'Turn on Developer mode.',
-        'Choose Load unpacked and select the folder above.',
+        'Drag the entire extension folder onto the extensions page, or click Load unpacked and paste the path above into the folder picker. Confirm the folder.',
         'Run cap recall to collect selected sources. The browser will connect automatically.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
       process.exit(0);

@@ -105,7 +105,7 @@ export function followGeminiLink(expected, clock) {
 }
 
 // Always remove the per-chat observer, even on a failed or cancelled read.
-export async function visitGemini(tabId, url, read, isActive) {
+export async function visitGemini(tabId, url, read, isActive, onProgress) {
   const target = {tabId}, key = crypto.randomUUID();
   if (isActive && /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.test(url)) {
     let previous = -1, stalled = 0;
@@ -114,7 +114,10 @@ export async function visitGemini(tabId, url, read, isActive) {
       const step = await guarded(tabId,listChats,[null,null,true,url]).catch(()=>null);
       if (step?.error === "rateLimited") return step;
       if (step === "found") break;
-      if (step && step.count !== previous) stalled = 0;
+      if (step && step.count !== previous) {
+        stalled = 0;
+        onProgress?.(step.count);
+      }
       else if (++stalled >= (step?.count ? 24 : 40)) break;
       previous = step?.count;
       await new Promise(resolve => setTimeout(resolve,step?.moved ? 120 : 350));

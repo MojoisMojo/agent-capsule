@@ -23,7 +23,7 @@ interface Index {
   root:string;
   signature:string;
   rows:Map<string, Summary | Error>;
-  history:Map<string,{count?:number;parent?:string;subagent?:boolean}>;
+  history:Map<string,{title?:string;count?:number;parent?:string;subagent?:boolean}>;
 }
 
 function signature(paths:string[]):string{
@@ -132,9 +132,9 @@ function summaryIndex(root:string):Index{
             throw new Error('Invalid Antigravity index step count');
           // A chat can legitimately have no workspace. Capture still
           // requires a verified workspace. History only needs the count.
-          if(record.uris==='' || record.uris==='[]' || record.uris===null)
-            history.set(id,{count:Number(record.step_count),subagent:!!record.parent_conversation_id || Number(record.nesting_depth)>0});
           const title=typeof record.title==='string'?record.title.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu,' ').trim():'';
+          if(record.uris==='' || record.uris==='[]' || record.uris===null)
+            history.set(id,{title,count:Number(record.step_count),subagent:!!record.parent_conversation_id || Number(record.nesting_depth)>0});
           rows.set(id,{workspace:workspaceUri(record.uris),count:Number(record.step_count),
             ...(title?{title}:{}),
             status:record.status,not_fully_idle:record.not_fully_idle,killed:record.killed,
@@ -158,13 +158,13 @@ function summaryIndex(root:string):Index{
   return last;
 }
 
-export function readHistorySummary(root:string,id:string):{workspace?:string;count?:number;parent?:string;subagent?:boolean}{
+export function readHistorySummary(root:string,id:string):{workspace?:string;title?:string;count?:number;parent?:string;subagent?:boolean}{
   const index=summaryIndex(root);
   const linked=index.history.get(id);
   if(linked)return linked;
   const row=index.rows.get(id);
   if(!row || row instanceof Error)throw new Error('Missing Antigravity history metadata');
-  return {workspace:row.workspace,count:row.count,subagent:!!row.parent_conversation_id || Number(row.nesting_depth)>0};
+  return {workspace:row.workspace,title:row.title,count:row.count,subagent:!!row.parent_conversation_id || Number(row.nesting_depth)>0};
 }
 
 export function readSummary(root:string,id:string):Summary{

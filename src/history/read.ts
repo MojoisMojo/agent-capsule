@@ -2,11 +2,12 @@ import {lstatSync,readdirSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,dirname,join,relative} from 'node:path';
 import {ClaudeTranscript} from '../claude-checkpoint.ts';
+import {milliseconds} from '../harnesses/turn-boundary.ts';
 import {verifyContinuation} from '../harnesses/native-discovery.ts';
 import {createHash} from 'node:crypto';
 import {codexBuffers,compressedRollout} from '../codex-io.ts';
 import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.ts';
-import {assertStamp,fileBuffers,jsonLines,prefixDigest,rowsFromFile,SessionChangedError,stamp} from '../session-io.ts';
+import {assertStamp,fileBuffers,jsonLines,prefixDigest,reverseNativeRows,rowsFromFile,SessionChangedError,stamp} from '../session-io.ts';
 import {harnessHomes,type Harness} from '../harnesses/catalog.ts';
 import {historyReaders,type HistoryClient} from './clients.ts';
 import {getHarnessAdapter} from '../harnesses/registry.ts';
@@ -14,12 +15,13 @@ import {sqliteRows} from '../harnesses/dsh/sqlite.ts';
 import {assertDshJsonlCurrent} from '../harnesses/dsh/storage.ts';
 import {readHistorySummary} from '../harnesses/antigravity/index-db.ts';
 import type {IndexedSession} from '../harnesses/types.ts';
-import {antigravityMessages,claudeMessages,codexMessages,digest,dshMessages,piMessages,projectLabel,Transcript,type Message,type Gap} from './messages.ts';
+import {antigravityMessages,claudeMessages,codexMessages,digest,dshMessages,historyTitle,piMessages,projectLabel,Transcript,type Message,type Gap} from './messages.ts';
 
 export interface Session {
   harness:HistoryClient;
   profile:string;
   project?:string;
+  title?:string;
   subagent?:true;
   localVersion?:string;
   localOwner?:string;
@@ -106,6 +108,7 @@ function antigravity(root:string,path:string,out:Transcript){
     try{
       const summary=readHistorySummary(root,out.id);
       count=summary.count;
+      out.title=historyTitle(summary.title);
       out.linkedParent=summary.parent;
       out.project=projectLabel(summary.workspace);
       out.subagent=!!summary.subagent;
@@ -175,6 +178,25 @@ function* candidates(harness:Harness,files:Iterable<string|IndexedSession>,physi
   }finally{for(const group of groups.values())yield group.sort();}
 }
 
+// Read the append-only name index once per profile, including when
+// unchanged rollout bodies are reused after a rename.
+function codexTitles(root:string,profile:string){
+  const titles=new Map<string,string>();
+  const path=join(root,'session_index.jsonl');
+  try{
+    if(lstatSync(path,{throwIfNoEntry:false})?.isFile()){
+      for(const {row} of reverseNativeRows(path,true)){
+        if(typeof row?.id!=='string' || !row.id || row.updated_at!==undefined && milliseconds(row.updated_at)===undefined)continue;
+        const id=digest(profile,row.id);
+        if(titles.has(id))continue;
+        const title=historyTitle(row.thread_name);
+        if(title)titles.set(id,title);
+      }
+    }
+  }catch{/* Missing or damaged display metadata must not block collection. */}
+  return titles;
+}
+
 export type Reuse=(profile:string,version:string)=>Session|undefined;
 
 // A single frozen parent may be shared by many forks. Reuse a digest
@@ -202,7 +224,7 @@ function versionsFor(root:string,profile:string,physical:Map<string,string|null>
 export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process.cwd(),reuse?:Reuse,selected?:readonly Harness[],
   onClient?:(client:Harness)=>void):Generator<SourceResult>{
   const userHome=env.HOME||homedir();
-  const seen=new Map<string,Set<string>>();
+  const seen=new Map<string,Map<string,string>>();
   for(const harness of historyReaders){
     if(selected && !selected.includes(harness))continue;
     onClient?.(harness);
@@ -212,6 +234,7 @@ export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process
       const historyError=(error:unknown)=>issues.push({harness,reason:failure(error,'unsupported-database')});
       try{
         const adapter=getHarnessAdapter(harness);
+        const titles=harness==='codex'?codexTitles(root,profile):undefined;
         const files=adapter.files(root,true,{env,userHome,workspace,historyError});
         const physical=new Map<string,string|null>(),check=versionsFor(root,profile,physical);
         for(const group of candidates(harness,files,physical)){
@@ -240,35 +263,51 @@ export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process
               const out=project(harness,root,source);
               if(!out || out.archived)continue;
               if(typeof out.id==='string' && out.id)id=digest(profile,out.id);
-              if(!out.messages.size){
+              if(!out.messages.size && !out.piBranches?.length){
                 yield {harness,id,reason:out.gaps.size?'unreadable-session':'no-visible-text'};
                 continue;
               }
               const parents=localVersion?out.parents.map(key=>({key,version:check.parent(key)??''})):[];
               if(out.gaps.size || parents.some(p=>!p.version))localVersion=undefined;
-              versions.push({session:{harness,profile,id,messages:[...out.messages.values()],gaps:[...out.gaps],
+              if(out.messages.size)versions.push({session:{harness,profile,id,messages:[...out.messages.values()],gaps:[...out.gaps],
                 ...(localVersion?{localVersion,...(parents.length?{localParents:parents}:{})}:{}),
                 ...(out.linkedParent?{linkedParent:digest(profile,out.linkedParent)}:{}),
+                ...(out.title?{title:out.title}:{}),
                 ...(out.project?{project:out.project}:{}),...(out.subagent?{subagent:true}:{})},name});
+              // Stream the active path first, so an importer can resolve its
+              // version before attaching any of the separate alternate paths.
+              for(const branch of out.piBranches??[]){
+                versions.push({session:{harness,profile,id:digest('pi-branch',id,branch.leaf),
+                  ...(out.messages.size?{linkedParent:id}:{}),messages:branch.messages,gaps:[...out.gaps],
+                  ...(out.project?{project:out.project}:{})},name});
+              }
             }catch(error){yield {harness,id,reason:failure(error,'unreadable-session')};}
           }
           versions.sort((a,b)=>a.session.gaps.length-b.session.gaps.length);
+          let piOwner:string|undefined;
           for(const {session,name} of versions){
+            if(harness==='pi' && session.linkedParent && piOwner && session.linkedParent!==piOwner){
+              session.id=digest(session.id,piOwner);
+              session.linkedParent=piOwner;
+            }
             const {id,messages}=session;
             // Compare the entire visible prefix including times, roles and
             // message identities. A divergent tail remains independently readable.
-            if(versions.some(({session:other})=>other.id===id && other.messages.length>messages.length &&
+            if(group.length>1 && versions.some(({session:other})=>other.id===id && other.messages.length>messages.length &&
                 !other.gaps.length && messages.every((m,i)=>JSON.stringify(m)===JSON.stringify(other.messages[i]))))continue;
-            const copies=seen.get(id)??new Set<string>();
+            const copies=seen.get(id)??new Map<string,string>();
             const hash=createHash('sha256');
             for(const message of messages)hash.update(JSON.stringify(message));
             const fingerprint=hash.digest('hex');
-            if(copies.has(fingerprint))continue;
-            if(copies.size){
-              if(session.localVersion)session.localOwner=id;
-              session.id=digest(id,name);
-            }
-            copies.add(fingerprint);
+            const copy=copies.get(fingerprint);
+            const resolved=copy??(copies.size?digest(id,name):id);
+            if(harness==='pi' && !messages[0].sidechain)piOwner=resolved;
+            if(copy)continue;
+            const title=titles?.get(id);
+            if(title)session.title=title;
+            if(copies.size && session.localVersion)session.localOwner=id;
+            session.id=resolved;
+            copies.set(fingerprint,session.id);
             seen.set(id,copies);
             yield session;
           }

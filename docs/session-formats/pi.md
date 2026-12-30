@@ -37,6 +37,14 @@ Select a leaf and walk its parents before assembling the prompt. A `compaction` 
 
 For a private `-c text` save without `--turns`, an empty assistant response with `stopReason: "error"` followed by an identical resubmission of the text prompt counts as a failed attempt. The saved view keeps the retry, reports the number of skipped attempts and retains the source turn numbers. Distinct questions and incomplete tool rounds still require a valid checkpoint. Explicit turn selection uses the original turn numbers.
 
+### Offline History
+
+`cap recall --local --harness pi` follows the last persisted entry and its parents, matching the path Pi reopens from disk. A selection held only in a running client is invisible until it writes an entry. A metadata entry can select a path without contributing text. A missing parent marks the result partial and ends the walk. Edits and omissions affect only their own descendants. History retains authored turns across compaction and leaves out summaries, tool records and thinking.
+
+Default search and annual totals use the active path. Use `cap history --harness pi` to find its History ID, then `cap history --branches MAIN_ID` to list its other paths or `cap history "phrase" --branches MAIN_ID` to search them. Each preview uses the last user turn. Open a branch with `cap history --session BRANCH_ID` to see its own text in order, including shared earlier turns. `cap history --harness pi --include-internal` also finds branches when the current path has no visible text.
+
+History stores alternate paths in plaintext, including earlier wording that may differ from the current branch. Pi History exports and SSH collection include them. A skipped main version skips its new branches, while `--on-conflict keep-both` keeps each version's links separate. Per tree, alternate walks stop before exceeding 500,000 entry visits or 512 MiB of visible text. Affected sessions report a gap and only complete paths are saved. [Branch tests](../../test/pi-history.test.ts)
+
 ## 4. Ambient context and human input
 
 The Pi resource loader builds system context from project instructions, skills and tool declarations. Extensions can supply model context or UI messages. Treat a `custom` state entry separately from a `custom_message` with `display:false`, which may contribute to the prompt. An imported compaction summary uses `customType:'capsule.compaction-summary'` with display off. The receiver names an imported session from the first cleaned user message. The shared [ambient catalog](README.md#ambient-catalog) applies to text carried in from Desktop clients.

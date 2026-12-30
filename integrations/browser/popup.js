@@ -1,5 +1,5 @@
-import {readChat} from "./capture.js";
-import {cooldown,limitNotice} from "./limits.js";
+import {listChats, readChat} from "./capture.js";
+import {cooldown,guarded,limitNotice} from "./limits.js";
 import {controls, field, t, chosen, accessFor} from "./controls.js";
 
 const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
@@ -58,11 +58,11 @@ const count = n => t(n + " messages", n + " 条消息");
 const earlier = field("earlier");
 earlier.textContent = t("Retry loading earlier messages", "重新加载前文");
 field("save").textContent = t("Save chat", "保存对话");
-field("privacy").textContent = t("Text only. Some dates may be missing. The file is unencrypted.", "仅保存正文，可能没有发言日期。文件是明文，请妥善保管。");
+field("privacy").textContent = t("Unencrypted text and title when available. Some dates may be missing.", "正文和可见标题以明文保存，部分消息可能缺少日期。");
 
 function show(data) {
   const client = data.client === "chatgpt" ? "ChatGPT" : "Gemini";
-  field("title").textContent = client + " · " + count(data.messages.length);
+  field("title").textContent = [client, data.title, count(data.messages.length)].filter(Boolean).join(" · ");
   const {initial, reason} = data.coverage;
   const added = data.messages.length - initial;
   const prompts = data.messages.filter(message => message.role === "user").length;
@@ -111,6 +111,9 @@ async function preview() {
       field("status").textContent = result?.error === "rateLimited" ? limitNotice(current.id,result,t) : errors[result?.error] || errors.page;
       earlier.hidden = result?.error !== "empty";
     } else {
+      const sidebar = await guarded(tab.id, listChats, [null, expected, false, null, "current"]).catch(() => null);
+      const title = sidebar?.items?.find(item => item.current)?.title;
+      if (title) result.title = title;
       show(result);
     }
     earlier.disabled = false;

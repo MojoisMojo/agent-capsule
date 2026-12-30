@@ -9,6 +9,8 @@ test('a standalone plugin can check, choose and search with its own CLI and no g
   const home=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'plugin-guide-'));
   try{
     const skill=capsuleSkill();
+    expect(skill.description).toContain('按月查会话数和标题');
+    expect(pluginHint).toContain('monthly chat counts and titles');
     const command=pluginHint.match(/via `([^`]+)`/)?.[1];
     if(!command)throw new Error('Missing plugin launcher');
     const guide=readFileSync(resolve(import.meta.dir,'../skills/codex/recall/README.md'),'utf8');
@@ -41,10 +43,15 @@ test('a standalone plugin can check, choose and search with its own CLI and no g
     mkdirSync(logs,{recursive:true});
     writeFileSync(join(logs,'s.jsonl'),[
       {type:'session',version:3,id:'sample'},
-      {type:'message',id:'m',message:{role:'user',content:'ORCHARD'}},
+      {type:'session_info',name:'Garden plan'},
+      {type:'message',id:'m',timestamp:'2026-03-01T00:00:00Z',message:{role:'user',content:'ORCHARD'}},
+      {type:'message',id:'n',timestamp:'2026-04-01T00:00:00Z',message:{role:'user',content:'April'}},
     ].map(row=>JSON.stringify(row)).join('\n')+'\n');
     expect(run('recall --local').complete).toBe(1);
     expect(run('history ORCHARD').items[0].text).toBe('ORCHARD');
+    expect(run('history --since 2026-03-01 --until 2026-04-01 -n 100')).toMatchObject({
+      items:[{title:'Garden plan',text:'ORCHARD',count:1}],nextOffset:null,
+    });
     expect(existsSync(join(home,'.capsule','bin','cap'))).toBeFalse();
   }finally{rmSync(home,{recursive:true,force:true});}
 },20000);

@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from '../sqlite.ts';
 import {isOfficeClient} from './clients.ts';
 import type {Entry} from './collect.ts';
-import {digest,type Message} from './messages.ts';
+import {digest,historyTitle,type Message} from './messages.ts';
 import {HistoryFileChanged,lineReader,type HistoryLine} from './lines.ts';
 import {webCoverage} from './web-coverage.ts';
 
@@ -12,6 +12,7 @@ export const indexName='index.sqlite';
 export const sessionPath=(source:string,harness:string,profile:string,id:string)=>
   ['sessions',digest(source),harness,digest(profile,id)+'.jsonl'].join('/');
 export const normalize=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/ς/g,'σ');
+const lineProof=(line:string)=>createHash('sha256').update(line).digest('hex');
 
 // Overlapping pairs cover two-character Chinese queries and substrings of
 // Latin identifiers equally. Punctuation-only queries use the same exact
@@ -44,6 +45,14 @@ export function checkedIndex(root:string,create=false,missing?:string){
     throw new Error('Unsafe history index');
   if(create && process.platform!=='win32' && stat.mode&0o077)chmodSync(file,0o600);
   return file;
+}
+
+// Older v1 writers insert all columns of sessions positionally. Keep titles
+// optional and bind them to a specific transcript even across downgrades.
+export function sessionTitles(db:DatabaseSync){
+  const query=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_titles'").get()?
+    db.prepare('SELECT title FROM session_titles WHERE sid=? AND sha=?'):undefined;
+  return (id:string,sha:string)=>historyTitle(query?.get(id,sha)?.title);
 }
 
 // contentless_delete requires SQLite 3.43 and an FTS5-enabled build.
@@ -80,6 +89,7 @@ interface Scan {
   status:string;
   // Source -> client -> one profile, or null for every profile.
   refreshed:ReadonlyMap<string,ReadonlyMap<string,string|null>>;
+  retained?:ReadonlySet<string>;
 }
 
 // The index is disposable. JSONL remains the only copy of message text.
@@ -90,6 +100,7 @@ export function beginIndex(root:string,run:string){
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
     db.exec('CREATE TABLE IF NOT EXISTS state (version INTEGER PRIMARY KEY,run TEXT,fts INTEGER);'+
       'CREATE TABLE IF NOT EXISTS office_profiles (sid TEXT PRIMARY KEY,profile TEXT,native_id TEXT);'+
+      'CREATE TABLE IF NOT EXISTS session_titles (sid TEXT PRIMARY KEY,sha TEXT,title TEXT);'+
       'CREATE TABLE IF NOT EXISTS history_links (child TEXT PRIMARY KEY,parent TEXT);'+
       'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, source TEXT, harness TEXT, project TEXT, '+
       'agent INTEGER,path TEXT UNIQUE,sha TEXT,seen TEXT,gaps TEXT);'+
@@ -124,10 +135,12 @@ export function beginIndex(root:string,run:string){
     const profile=db.prepare('INSERT OR REPLACE INTO office_profiles VALUES(?,?,?)');
     const dropProfile=db.prepare('DELETE FROM office_profiles WHERE sid=?');
     const unlink=db.prepare('DELETE FROM history_links WHERE child=?');
+    const setTitle=db.prepare('INSERT OR REPLACE INTO session_titles VALUES(?,?,?)');
+    const dropTitle=db.prepare('DELETE FROM session_titles WHERE sid=?');
     const dropSession=db.prepare('DELETE FROM sessions WHERE id=?');
     // FTS5 deletion can leave a 64-bit internal rowid on the connection.
     // node:sqlite reports lastInsertRowid even on subsequent DELETEs.
-    for(const stmt of [dropPairs,dropRows,dropProfile,unlink,dropSession])stmt?.setReadBigInts?.(true);
+    for(const stmt of [dropPairs,dropRows,dropProfile,unlink,dropTitle,dropSession])stmt?.setReadBigInts?.(true);
     const clear=(id:string)=>{dropPairs?.run(id);dropRows.run(id);};
     const add=(entry:Entry,messages:Message[])=>{
       const id=digest(entry.path);
@@ -136,13 +149,17 @@ export function beginIndex(root:string,run:string){
       else if(old)unlink.run(id);
       insertSession.run(id,entry.source,entry.harness,entry.project??null,Number(!!entry.subagent),entry.path,
         entry.sha256,run,JSON.stringify(entry.gaps));
-      if(isOfficeClient(entry.harness))profile.run(id,entry.profile,entry.id);
+      // The existing profile table also scopes a refresh to one Roam instance.
+      if(isOfficeClient(entry.harness)||entry.harness==='pi-roam')profile.run(id,entry.profile,entry.id);
+      const title=historyTitle(entry.title);
+      if(title)setTitle.run(id,entry.sha256,title);
+      else if(old)dropTitle.run(id);
       if(old?.sha===entry.sha256)return;
       if(old)clear(id);
       let start=0;
       for(const [i,message] of messages.entries()){
         const line=JSON.stringify(message)+'\n',size=Buffer.byteLength(line);
-        const proof=createHash('sha256').update(line).digest('hex');
+        const proof=lineProof(line);
         const at=epoch(message.time);
         // An inherited Codex event has the original timestamp, role and
         // body. Never merge undated repetitions or repeated turns in one log.
@@ -153,17 +170,55 @@ export function beginIndex(root:string,run:string){
       }
     };
     const same=db.prepare('SELECT 1 FROM sessions WHERE harness=? AND sha=? LIMIT 1');
-    return {run,add,db,web:()=>webCoverage(db),has:(entry:Entry)=>!!same.get(entry.harness,entry.sha256),
+    function coversWindow(sid:string,messages:Message[]){
+      // Browser message IDs encode the conversation and original position.
+      // The line proof also checks the role, text, timestamp and time basis.
+      const expected=messages.map(message=>lineProof(JSON.stringify(message)+'\n'));
+      const rows=db.prepare('SELECT proof FROM messages WHERE sid=? ORDER BY line');
+      let next=0;
+      for(const row of rows.iterate(sid)){
+        if(row.proof!==expected[next])continue;
+        if(++next===expected.length)return true;
+      }
+      return false;
+    }
+    function refreshDuplicate(entry:Entry,messages:Message[]){
+      const {source,harness,profile,id,sha256}=entry;
+      const title=historyTitle(entry.title);
+      // A rolling year can drop older turns. Apply a rename to the original
+      // transcript before a matching, hidden subset can claim the title.
+      if(title && source==='import:browser' && entry.gaps.includes('date-filtered')){
+        const sid=digest(entry.path),original=exists.get(sid)?.sha;
+        if(original && original!==sha256 && coversWindow(sid,messages)){
+          setTitle.run(sid,original,title);
+          return true;
+        }
+      }
+      if(!same.get(harness,sha256))return false;
+      // A duplicate body from another account cannot rename this chat.
+      // A prior --keep-both import may have used a version-specific path.
+      if(title){
+        for(const path of [entry.path,sessionPath(source,harness,profile,digest(id,sha256))]){
+          const sid=digest(path);
+          if(exists.get(sid)?.sha===sha256){setTitle.run(sid,sha256,title);break;}
+        }
+      }
+      return true;
+    }
+    return {run,add,db,web:()=>webCoverage(db),refreshDuplicate,
       existing:(entry:Entry)=>exists.get(digest(entry.path))?.sha,
       close:()=>db.close(),finish(scan?:Scan){
       for(const [source,clients] of scan?.refreshed??[]){
-        const stale=db.prepare('SELECT s.id,s.harness,p.profile FROM sessions s LEFT JOIN office_profiles p ON s.id=p.sid WHERE source=? AND seen<>?');
+        const stale=db.prepare('SELECT s.id,s.harness,p.profile,l.parent FROM sessions s LEFT JOIN office_profiles p ON s.id=p.sid '+
+          'LEFT JOIN history_links l ON s.id=l.child WHERE source=? AND seen<>?');
         for(const row of stale.all(source,run)){
           const owner=clients.get(String(row.harness));
           if(owner===undefined || owner!==null && owner!==row.profile)continue;
+          if(scan?.retained?.has(String(row.parent??row.id)))continue;
           if(row.profile)dropProfile.run(row.id);
           clear(String(row.id));
           unlink.run(row.id);
+          dropTitle.run(row.id);
           dropSession.run(row.id);
         }
       }

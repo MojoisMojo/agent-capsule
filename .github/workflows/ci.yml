@@ -116,6 +116,8 @@ jobs:
         run: ./scripts/windows-smoke.ps1
       - name: Verify Windows history and Skills
         run: node test/history-windows-runner.cjs
+      - name: Verify Pi and Pi Roam History
+        run: bun test test/pi-history.test.ts test/pi-roam-history.test.ts test/pi-roam-durable.test.ts
       - *send
       - name: Restore on Windows through a batch launcher
         run: node scripts/migration-smoke.mjs receive outgoing

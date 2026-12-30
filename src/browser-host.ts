@@ -2,6 +2,7 @@
 // extension origin against the user-installed manifest before launching us.
 import {endianness} from 'node:os';
 import {previewLimit} from './history/browser.ts';
+import {browserFailure} from './history/browser-failure.ts';
 import {importBrowserChats} from './history/transfer.ts';
 
 async function request(){
@@ -36,7 +37,7 @@ async function receive(){
   return {imported,messages,duplicates,conflicts,keptBoth};
 }
 
-const response=Buffer.from(JSON.stringify(await receive().catch(()=>({error:'Import failed'}))));
+const response=Buffer.from(JSON.stringify(await receive().catch(browserFailure)));
 const header=Buffer.alloc(4);
 if(endianness()==='LE')header.writeUInt32LE(response.length);
 else header.writeUInt32BE(response.length);
