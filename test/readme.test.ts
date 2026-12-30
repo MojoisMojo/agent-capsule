@@ -57,10 +57,15 @@ test('the standalone skill ships with the CLI and can be imported without a nati
   const {files,pi}=JSON.parse(readFileSync(join(project,'package.json'),'utf8'));
   expect(pi.skills).toEqual([]);
   const guide=readFileSync(join(project,'INSTALL.md'),'utf8');
+  const agents=guide.split('### Other agents')[1].split('## 4.')[0];
   const raw='https://raw.githubusercontent.com/agentcapsule/agent-capsule/dev/';
-  for(const path of [genericSkill,recall]){
-    expect(files).toContain(path);
-    expect(guide).toContain(raw+path);
+  expect(guide).not.toContain('raw.githubusercontent.com/');
+  expect(agents).not.toMatch(/https?:\/\//);
+  expect(agents).toContain('`skills/agent-capsule/`');
+  expect(agents).toMatch(/missing.*`dev`.*`agentcapsule\/agent-capsule`/);
+  for(const file of ['SKILL.md','recall/README.md']){
+    expect(files).toContain('skills/agent-capsule/'+file);
+    expect(agents).toContain('`'+file+'`');
   }
   const metadata=Bun.YAML.parse(skill.split(/^---$/m)[1]);
   expect(metadata).toMatchObject({name:'agent-capsule',description:expect.any(String)});
