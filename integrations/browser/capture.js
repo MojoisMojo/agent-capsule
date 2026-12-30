@@ -664,6 +664,8 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     const id = route.exec(url.pathname)?.[1];
     if (!id || url.origin !== site || url.username || url.password) return;
     if (!chat && (account(url) !== account(location) || url.searchParams.has("authuser"))) return;
+    // Gemini's app download link also matches the shape of a chat URL.
+    if (!chat && !doubao && id === "download") return;
     // The only sidebar entry can be the already-open conversation.
     if (!current) hasSidebar = true;
     // A mounted link can supply the open chat's name after its URL was

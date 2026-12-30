@@ -23,7 +23,7 @@ function fixture(url=target,pages:(Page|number|string)[]=[]){
   const location=new URL(url);
   const calls:any[]=[];
   const read=runInNewContext('('+doubaoChat.toString()+')',{
-    location,crypto,TextEncoder,TextDecoder,AbortSignal,document:{readyState:'complete'},
+    location,crypto,TextEncoder,TextDecoder,AbortSignal,performance:{timeOrigin:100},document:{readyState:'complete'},
     setTimeout:(fn:()=>void)=>fn(),
     fetch:async (endpoint:string,options:RequestInit)=>{
       calls.push({endpoint,options,query:JSON.parse(String(options.body)).uplink_body.pull_singe_chain_uplink_body});
@@ -160,8 +160,9 @@ test('Doubao tries compatible first pages only, pins the chosen type, and checks
 });
 
 test('Doubao never switches conversation type on login, access, rate limits or unrelated errors',async()=>{
-  for(const [response,error] of [
-    [401,'access'],[403,'access'],[429,'rateLimited'],
+  for(const [response,error,issue] of [
+    [401,'access','login'],[403,'access','denied'],[429,'rateLimited'],
+    [JSON.stringify({code:403,message:'登录验证'}),'access','denied'],
     [JSON.stringify({status_code:5000,status_desc:'登录失效，系统内部异常'}),'access'],
     [JSON.stringify({code:403,message:'conversation type'}),'access'],
     [JSON.stringify({code:5000,message:'请求频繁'}),'rateLimited'],
@@ -170,6 +171,7 @@ test('Doubao never switches conversation type on login, access, rate limits or u
     const {read,calls}=fixture(target,[response,{messages:[message(1)]}]);
     const data=await read(target);
     expect(data.error).toBe(error);
+    if(issue)expect(data.issue).toBe(issue);
     expect(calls).toHaveLength(1);
     expect(JSON.stringify(data)).not.toContain('secret');
   }

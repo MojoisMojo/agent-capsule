@@ -121,7 +121,7 @@ function recent(pages:(number|ReturnType<typeof page>)[],known=[1,2]){
   const events:{type:string;job:string;pages:number}[]=[];
   const state={cancel:false,navigate:false};
   const read=runInNewContext('('+installDoubaoSidebar.toString()+')(); globalThis.capsuleDoubaoRecent',{
-    location,URL,Map,AbortSignal,crypto,TextDecoder,TextEncoder,document:{hidden:true},
+    location,URL,Map,AbortSignal,crypto,TextDecoder,TextEncoder,performance:{timeOrigin:100},document:{hidden:true},
     setTimeout:(fn:()=>void)=>fn(),
     chrome:{runtime:{sendMessage:async(event:typeof events[number])=>{events.push(event);return !state.cancel;}}},
     fetch:async(endpoint:string,options:RequestInit)=>{
@@ -243,10 +243,11 @@ test('a visible device chat is retained but cannot authorize device imports or c
 
 test('Doubao recent pages stop on cancellation, navigation, denied access and rate limits',async()=>{
   const first=page([cell(1),cell(2),cell(3)],cursor);
-  for(const status of [429,403]){
+  for(const status of [429,403,401]){
     const f=recent([first,status,page([cell(4)])]);
     const result=await f.scan();
     assert.equal(result.error,status===429?'rateLimited':'access');
+    assert.equal(result.reason,status===401?'login':undefined);
     assert.equal(result.items,undefined);
     assert.equal(f.calls.length,2);
   }
