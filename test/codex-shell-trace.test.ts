@@ -83,6 +83,18 @@ test('Desktop scripts that print only stdout cannot establish a process exit fro
   }
 });
 
+test('JS REPL distinguishes a full shell frame from identical JSON in stdout',()=>{
+  const raw=JSON.stringify({chunk_id:'example',exit_code:7,output:'verified-path'});
+  for(const stdout of [true,false]){
+    const code='const shell = await '+two+'; nodeRepl.write(shell'+(stdout?'.output':'')+');';
+    const [,result]=rewriteToolMessages([wrap(code,'js_repl'),output(raw)],'codex','pi','/work',[],{});
+    expect(result).toMatchObject({
+      content:[{type:'text',text:stdout?raw:'verified-path'}],isError:!stdout,
+      details:{processStatus:stdout?{state:'unknown'}:{state:'exited',exitCode:7}},
+    });
+  }
+});
+
 test('a PowerShell-only DSH keeps the Desktop invocation and does not invent a Bash result',()=>{
   const script='text(await '+one+');',raw=frame('only data',3);
   const rows=[...rewriteToolMessages([wrap(script),output(raw)],'codex','dsh','/work',[],{availableTargetTools:['pwsh']})];
