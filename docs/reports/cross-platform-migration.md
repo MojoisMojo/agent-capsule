@@ -52,7 +52,7 @@ Pi 的 v3 JSONL 用 `parentId` 建立会话树，DSH 的 v4 JSONL 用 surface �
 }
 ```
 
-`objects/<前两位>/<剩余 hash>` 保存对象字节，SHA-256 同时提供 identity 和读时完整性校验。目录 tree 连接文件或子目录，file node 保存 mode 与有序 chunk IDs，link entry 保存内部符号链接目标。native 每段至多 64 条记录或约 1MiB，单条记录单独成段。文件使用 256KiB–4MiB Gear CDC，view 每条 message 独立寻址。v1 的有序 chunk 数组同时支持已有固定块和当前可变块。[对象类型](../../src/types.ts) · [分段写入](../../src/image.ts) · [CDC](../../src/cdc.ts)
+`objects/<前两位>/<剩余 hash>` 保存对象字节，SHA-256 同时提供 identity 和读时完整性校验。目录 tree 连接文件或子目录，file node 保存 mode 与有序 chunk IDs，link entry 保存内部符号链接目标。native 每段至多 64 条记录或约 1MiB，单条记录单独成段。文件使用 256KiB–4MiB Gear CDC，view 每条 message 独立寻址。v1 的有序 chunk 数组同时支持已有固定块和当前可变块。[对象类型](../../src/types.ts) · [分段写入](../../src/image.ts) · [CDC](../../src/storage/objects/chunks.ts)
 
 工作区 policy manifest 为路径记录 keep/rebuild/reference/omit、规则来源、逻辑/物理分配、外部资产指纹及缓存重建契约。显式 srt rebuild 验证输入锁与产物，store fsck/unlock 提供 SIGKILL 后的锁恢复。当前引擎的文件、会话、IPC 和存储复杂度统一记录在流式设计中。[工作区策略](../WORKSPACE-POLICY.md) · [流式引擎](../STREAMING-ENGINE.md)
 

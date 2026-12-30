@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {archiveDirectory} from './migration-paths.ts';
+import {archiveDirectory} from './migration/paths.ts';
 import {rewriteClaudeArchive} from './claude-transcript.ts';
 import {defaultSaveRef} from './capsule-paths.ts';
 import {rewriteCodexLineage,validateCodexLineageArchive} from './codex-lineage.ts';

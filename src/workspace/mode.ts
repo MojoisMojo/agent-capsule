@@ -1,6 +1,6 @@
 import {readGitSelection,workspaceGit} from '../tree.ts';
 import {realpathSync} from 'node:fs';
-import {relocateFileNode} from '../file-stream.ts';
+import {relocateFileNode} from './file-stream.ts';
 import {assertName} from '../object-format.ts';
 import type {Store} from '../store.ts';
 import type {TreeNode} from '../types.ts';

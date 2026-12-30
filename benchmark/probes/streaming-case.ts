@@ -4,7 +4,7 @@ import {closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, re
 import {join, resolve} from 'node:path';
 import {rowsFromFile, writeAll} from '../../src/session-io.ts';
 import {Store} from '../../src/store.ts';
-import {hashFile} from '../../src/file-stream.ts';
+import {hashFile} from '../../src/workspace/file-stream.ts';
 
 const [mode, directory] = process.argv.slice(2);
 const root=resolve(directory);

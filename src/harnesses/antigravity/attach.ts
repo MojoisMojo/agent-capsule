@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import {attachRoot,overlay,type ConflictAction} from '../../attach.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {authoredMessages} from '../../save-chat.ts';
-import {readFileChunks,restoreFile} from '../../file-stream.ts';
+import {readFileChunks,restoreFile} from '../../workspace/file-stream.ts';
 import {inside,relocateText} from '../../paths.ts';
 import {writeAll} from '../../session-io.ts';
 import {DatabaseSync} from '../../sqlite.ts';

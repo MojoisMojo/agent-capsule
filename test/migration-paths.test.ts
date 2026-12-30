@@ -2,7 +2,7 @@ import {expect,test} from 'bun:test';
 import {posix,win32} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {relocate,relocateText} from '../src/paths.ts';
-import {archiveDirectory,withinArchive} from '../src/migration-paths.ts';
+import {archiveDirectory,withinArchive} from '../src/migration/paths.ts';
 import {usedWorkspacePaths,relocateBuiltinPaths} from '../src/migration/tools/paths.ts';
 import {relocateTextChunks} from '../src/stream-sanitizer.ts';
 import {rewriteSourceLabels,sourceLabelPath} from '../scripts/build-label.ts';

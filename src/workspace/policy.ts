@@ -1,8 +1,8 @@
-import {physicalBytes} from './platform/fs.ts';
+import {physicalBytes} from '../platform/fs.ts';
 import { createHash } from 'node:crypto';
 import { constants, closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, posix, resolve } from 'node:path';
-import { assertContainedLink, inside, isExternalConfigLink } from './paths.ts';
+import { assertContainedLink, inside, isExternalConfigLink } from '../paths.ts';
 
 export type PolicyAction = 'keep' | 'rebuild' | 'reference' | 'omit';
 export type PolicyKind = 'file' | 'directory' | 'link' | 'special';

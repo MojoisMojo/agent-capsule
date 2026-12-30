@@ -4,7 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {chmodSync,copyFileSync,existsSync,lstatSync,mkdirSync,readlinkSync,readdirSync,realpathSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {capsuleHome} from './capsule-paths.ts';
-import {hashFile} from './file-stream.ts';
+import {hashFile} from './workspace/file-stream.ts';
 import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {readObservation} from './observation-file.ts';
 import {assertContainedLink} from './paths.ts';

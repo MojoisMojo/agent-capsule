@@ -81,6 +81,7 @@ test('wire counters, resumed object counts, rejection checks and CAS outcomes co
   reject(r=>{r.faults.storeFsck.unreferenced=3;});
   reject(r=>{r.sourceHashes['src/registry.ts']='a'.repeat(64);});
   reject(r=>{delete r.sourceHashes['src/harnesses/formats.ts'];});
+  reject(r=>{delete r.sourceHashes['src/storage/objects/chunks.ts'];});
 });
 
 test('each OS native installation, release byte manifest and route receipt is necessary',()=>{

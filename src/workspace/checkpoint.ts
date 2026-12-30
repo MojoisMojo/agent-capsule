@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {hasVerifiedGraph} from '../distribution.ts';
 import {fileCaptureRevision,sameFileStat,type CaptureWitness,type StatCacheStats,type SourceStatCache} from './stat-cache.ts';
 import {type Store} from '../store.ts';
-import {hashFile} from '../file-stream.ts';
+import {hashFile} from './file-stream.ts';
 import {readFileStamps,patchWorkspace,type ChangedTree} from './delta.ts';
 import type {Image} from '../types.ts';
 import {readGitSelection,type workspaceGit} from '../tree.ts';

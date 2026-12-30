@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import type {SandboxRuntimeConfig} from '@anthropic-ai/sandbox-runtime';
 import {assertHostName} from './platform/fs.ts';
 import {inside} from './paths.ts';
-import type {RebuildContract} from './policy.ts';
+import type {RebuildContract} from './workspace/policy.ts';
 
 const setup = 'Windows rebuild requires SRT. For a global npm install, run npm.cmd install -g @anthropic-ai/sandbox-runtime@0.0.83 then srt.cmd windows-install --skip-profile-grant once (administrator approval required).';
 

@@ -1,4 +1,4 @@
-import {archiveDirectory} from './migration-paths.ts';
+import {archiveDirectory} from './migration/paths.ts';
 import {applyDirectoryMode,publishDirectory} from './platform/fs.ts';
 import {t3Delivery,t3Provider,type T3Provider} from './harnesses/t3code/target.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
@@ -41,7 +41,7 @@ import {writeSessionPlane, type SessionPlane, type CaptureRecords} from './sessi
 export type {CaptureRecords} from './session-plane.ts';
 import {nativeBytes} from './native-objects.ts';
 import { stamp, assertStamp, fileBuffers, rowsFromFile, stringRows, writeAll, writeJsonRows } from './session-io.ts';
-import { validatePolicyManifest, verifyReference, type PolicyManifest } from './policy.ts';
+import { validatePolicyManifest, verifyReference, type PolicyManifest } from './workspace/policy.ts';
 import { inside, relocate } from './paths.ts';
 import { restoreTree, snapshotTree, type TreeReport } from './tree.ts';
 import {collectionSummary,type Collection,type CollectionMember} from './types.ts';

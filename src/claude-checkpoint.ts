@@ -8,7 +8,7 @@ import {basename,dirname,join} from 'node:path';
 import {DatabaseSync} from './sqlite.ts';
 import {assertStamp,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll,writeJsonRows} from './session-io.ts';
 import {claudeProjectDirectory,rewriteClaudeArchive} from './claude-transcript.ts';
-import {pathSyntax,withinArchive} from './migration-paths.ts';
+import {pathSyntax,withinArchive} from './migration/paths.ts';
 import {PeripheralEventLog,peripheralMetadata,versionTier} from './harness-compatibility.ts';
 import type {CaptureSpool} from './sessions/spool.ts';
 import type {RecordValue,Json} from './types.ts';

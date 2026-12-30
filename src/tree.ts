@@ -8,9 +8,9 @@ import {assertName,canonical} from './object-format.ts';
 import type {Store} from './store.ts';
 import { assertContainedLink, containedLink, portableLinkTarget, inside, relocateText, scrubJson, scrubText } from './paths.ts';
 import type { FileNode, TreeNode } from './types.ts';
-import { snapshotFile, restoreFile } from './file-stream.ts';
+import { snapshotFile, restoreFile } from './workspace/file-stream.ts';
 import { sameFileStat, type SourceStatCache } from './workspace/stat-cache.ts';
-import { loadPolicy, createPolicyManifest, pathAllocation, type PolicyDecision, type PolicyManifest, type PolicyKind, type PathAllocation } from './policy.ts';
+import { loadPolicy, createPolicyManifest, pathAllocation, type PolicyDecision, type PolicyManifest, type PolicyKind, type PathAllocation } from './workspace/policy.ts';
 
 export const ephemeralDirectories = new Set([
   '.venv', 'venv', 'node_modules', '__pycache__', '.pytest_cache', '.mypy_cache',

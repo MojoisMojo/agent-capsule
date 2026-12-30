@@ -1,4 +1,5 @@
 import {benchmarkOption} from '../environment.ts';
+import {gitPackSources} from '../source-files.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -15,8 +16,7 @@ const root=join(resolve(values['work-dir']),`git-pack-${Date.now()}`);
 if(inside(project,root))throw new Error('Fixture belongs outside the project repository');
 mkdirSync(root,{recursive:true});
 const runtime=resolve(piSource);
-const hashes=()=>Object.fromEntries(['src/tree.ts','src/file-stream.ts','src/store.ts','src/cdc.ts',
-  'benchmark/probes/git-pack.ts','benchmark/probes/git-pack-case.ts'].map(file=>[file,createHash('sha256').update(readFileSync(join(project,file))).digest('hex')]));
+const hashes=()=>Object.fromEntries(gitPackSources.map(file=>[file,createHash('sha256').update(readFileSync(join(project,file))).digest('hex')]));
 const sourceHashes=hashes();
 const stages:any[]=[];
 async function stage(name:string,args:string[]){

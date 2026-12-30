@@ -3,8 +3,13 @@ import {join} from 'node:path';
 
 export const registrySources=[
   'src/registry.ts','src/registry-server.ts','src/registry-wire.ts','src/distribution.ts','src/harnesses/formats.ts',
-  'src/store.ts','src/image.ts','src/tree.ts','src/file-stream.ts','src/cdc.ts','src/session-io.ts','src/cli.ts',
+  'src/store.ts','src/image.ts','src/tree.ts','src/workspace/file-stream.ts','src/storage/objects/chunks.ts','src/session-io.ts','src/cli.ts',
   'benchmark/probes/registry.ts','benchmark/probes/registry-case.ts','test/registry.test.ts',
+];
+
+export const gitPackSources=[
+  'src/tree.ts','src/workspace/file-stream.ts','src/store.ts','src/storage/objects/chunks.ts',
+  'benchmark/probes/git-pack.ts','benchmark/probes/git-pack-case.ts',
 ];
 
 // Current runs cover nested modules. Published reports keep the paths of their pinned revision.

@@ -93,7 +93,7 @@ test('a previous v1 allocation sample survives a verified full scan until the re
   const f = fixture();
   const original = f.save();
   const image = f.store.image(original.image);
-  const policy = f.store.json<import('../src/policy.ts').PolicyManifest>(image.policy!);
+  const policy = f.store.json<import('../src/workspace/policy.ts').PolicyManifest>(image.policy!);
   const file = policy.entries.find(entry => entry.path === 'main.txt')!;
   file.physicalBytes += 4096;
   const historical = f.store.putJson({...image, policy: f.store.putJson(policy)});

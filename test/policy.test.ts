@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { closeSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createPolicyManifest, fingerprintFile, loadPolicy, pathAllocation, policyFile, validatePolicyManifest, verifyReference } from '../src/policy.ts';
+import { createPolicyManifest, fingerprintFile, loadPolicy, pathAllocation, policyFile, validatePolicyManifest, verifyReference } from '../src/workspace/policy.ts';
 
 const roots: string[] = [];
 afterEach(() => { for (const path of roots.splice(0)) rmSync(path, {recursive: true, force: true}); });

@@ -1,5 +1,5 @@
 import {win32} from 'node:path';
-import {pathSyntax} from './migration-paths.ts';
+import {pathSyntax} from './migration/paths.ts';
 import {quotedPemMarker} from './pem-markers.ts';
 
 interface Unit { decoded: string; raw: string }

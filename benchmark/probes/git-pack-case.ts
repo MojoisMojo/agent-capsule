@@ -3,7 +3,7 @@ import {randomFillSync} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {closeSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {hashFile} from '../../src/file-stream.ts';
+import {hashFile} from '../../src/workspace/file-stream.ts';
 import {writeAll} from '../../src/session-io.ts';
 import {Store} from '../../src/store.ts';
 import type {FileNode,TreeNode} from '../../src/types.ts';

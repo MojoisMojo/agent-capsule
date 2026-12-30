@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { collectStore } from '../src/gc.ts';
 import { load, saveCapture } from '../src/image.ts';
 import { planWorkspace } from '../src/plan.ts';
-import { createPolicyManifest, type PolicyManifest } from '../src/policy.ts';
+import { createPolicyManifest, type PolicyManifest } from '../src/workspace/policy.ts';
 import { snapshotTree } from '../src/tree.ts';
 import { observeWorkspace } from '../src/workspace/observation.ts';
 import { DatabaseSync } from '../src/sqlite.ts';
@@ -155,7 +155,8 @@ test('an unreadable SQLite index falls back to source hashing and leaves the cap
 
 test('source observations are versioned with the shipped sanitizer, chunker and workspace policy implementation',()=>{
   const digest=createHash('sha256');
-  for (const name of ['cdc.ts','file-stream.ts','platform/fs.ts','migration-paths.ts','paths.ts','pem-markers.ts','policy.ts','stream-sanitizer.ts']) {
+  for (const name of ['storage/objects/chunks.ts','workspace/file-stream.ts','platform/fs.ts','migration/paths.ts',
+    'paths.ts','pem-markers.ts','workspace/policy.ts','stream-sanitizer.ts']) {
     const content=readFileSync(join(import.meta.dir,'..','src',name),'utf8').replaceAll('\r\n','\n');
     digest.update(name+'\0'+createHash('sha256').update(content).digest('hex')+'\n');
   }

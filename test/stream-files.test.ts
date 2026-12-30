@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Store, sync } from '../src/store.ts';
-import { snapshotFile, restoreFile, hashFile, readFileChunks } from '../src/file-stream.ts';
+import { snapshotFile, restoreFile, hashFile, readFileChunks } from '../src/workspace/file-stream.ts';
 import { sanitizeText, relocateTextChunks } from '../src/stream-sanitizer.ts';
 import { saveCapture, load } from '../src/image.ts';
 import type { Capture, FileNode } from '../src/types.ts';

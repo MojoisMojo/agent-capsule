@@ -1,6 +1,6 @@
 import {win32} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {archiveFilePath,pathSyntax,rebasePath} from './migration-paths.ts';
+import {archiveFilePath,pathSyntax,rebasePath} from './migration/paths.ts';
 import {relocateTextChunks} from './stream-sanitizer.ts';
 import {linkSpelling} from './platform/fs.ts';
 import { isAbsolute, relative, resolve, sep, dirname, join } from 'node:path';

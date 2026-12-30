@@ -2,12 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, openSync, closeSync, readSync, writeSync, fstatSync, lstatSync, renameSync, unlinkSync, existsSync, chmodSync, type BigIntStats } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TextDecoder } from 'node:util';
-import type { Store } from './store.ts';
-import { sameFileStat, type StatCacheStats } from './workspace/stat-cache.ts';
-import type { FileNode, Json } from './types.ts';
-import { maskPersonalPaths, scrubJson, scrubText } from './paths.ts';
-import { contentDefinedChunks } from './cdc.ts';
-import { relocateTextChunks, sanitizeText } from './stream-sanitizer.ts';
+import type { Store } from '../store.ts';
+import { sameFileStat, type StatCacheStats } from './stat-cache.ts';
+import type { FileNode, Json } from '../types.ts';
+import { maskPersonalPaths, scrubJson, scrubText } from '../paths.ts';
+import { contentDefinedChunks } from '../storage/objects/chunks.ts';
+import { relocateTextChunks, sanitizeText } from '../stream-sanitizer.ts';
 
 const READ_BYTES = 64 * 1024;
 const SMALL_TEXT_BYTES = 64 * 1024;

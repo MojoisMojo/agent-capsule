@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {createBundle, unbundle} from './bundle.ts';
 import {assertDistributionRef} from './distribution.ts';
-import {hashFile} from './file-stream.ts';
+import {hashFile} from './workspace/file-stream.ts';
 import {defaultObjectBytes} from './registry-wire.ts';
 import {writeAll} from './session-io.ts';
 import {progress} from './progress.ts';

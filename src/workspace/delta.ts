@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {lstatSync,realpathSync,type BigIntStats} from 'node:fs';
 import {readObservation} from '../observation-file.ts';
 import {join} from 'node:path';
-import {snapshotFile} from '../file-stream.ts';
+import {snapshotFile} from './file-stream.ts';
 import type {SourceStatCache} from './stat-cache.ts';
 import {canonical} from '../object-format.ts';
 import type {Store} from '../store.ts';
