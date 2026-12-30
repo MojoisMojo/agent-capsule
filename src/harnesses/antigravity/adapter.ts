@@ -4,7 +4,8 @@ import {antigravityCaller} from './caller.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {conversationIdPattern} from './index-db.ts';
-import {antigravitySessionFiles,discoverAntigravity,captureAntigravity} from './source.ts';
+import {antigravitySessionFiles} from './files.ts';
+import {discoverAntigravity,captureAntigravity} from './source.ts';
 import type {HarnessAdapter} from '../types.ts';
 import type {RecordValue} from '../../types.ts';
 

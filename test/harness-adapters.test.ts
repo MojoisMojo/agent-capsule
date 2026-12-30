@@ -3,7 +3,10 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync} from 
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createBundle,unbundle} from '../src/bundle.ts';
+import {isHarness} from '../src/harnesses/catalog.ts';
 import {getHarnessAdapter,registeredHarnesses,restorableHarnesses} from '../src/harnesses/registry.ts';
+import {historyReaders} from '../src/history/clients.ts';
+import {nativeFileReaders} from '../src/history/native-files.ts';
 import {load,save} from '../src/image.ts';
 import {nativeAdmission,validateNativeStream} from '../src/json-admission.ts';
 import {Store} from '../src/store.ts';
@@ -27,10 +30,17 @@ async function bundledSources(...entries:string[]){
   return inputs;
 }
 
-test('History can collect, search and transfer without loading the CLI',async()=>{
-  const inputs=await bundledSources('src/history/collect.ts','src/history/search.ts','src/history/transfer.ts',
+test('History and migration share each native file reader',()=>{
+  for(const client of historyReaders){
+    if(isHarness(client))expect(nativeFileReaders[client]).toBe(getHarnessAdapter(client).files);
+  }
+});
+
+test('History can read, collect, search and transfer without the CLI or live migration adapters',async()=>{
+  const inputs=await bundledSources('src/history/read.ts','src/history/collect.ts','src/history/search.ts','src/history/transfer.ts',
     'src/history/send.ts','src/history/browser-setup.ts');
   expect(inputs.filter(file=>/src\/cli(?:[-/]|\.ts$)/.test(file))).toEqual([]);
+  expect(inputs.filter(file=>/src\/harnesses\/(registry|[^/]+\/adapter)\.ts$/.test(file))).toEqual([]);
 });
 
 test('the store loads archive readers without loading transports or live adapters',async()=>{

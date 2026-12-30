@@ -12,6 +12,7 @@ import {collectHistory} from '../src/history/collect.ts';
 import {searchHistory} from '../src/history/search.ts';
 import {exportHistory,importHistory} from '../src/history/transfer.ts';
 import {readSummary} from '../src/harnesses/antigravity/index-db.ts';
+import {isHarness} from '../src/harnesses/catalog.ts';
 import {fixture as roamFixture} from './pi-roam-fixture.ts';
 import {t3Fixture} from './t3code-fixture.ts';
 
@@ -31,6 +32,17 @@ const pi=(id:string)=>[{type:'session',version:3,id,cwd:join(home,'removed')},
   {type:'message',id:'1',parentId:null,message:{role:'user',content:'question',timestamp:123}},
   {type:'message',id:'2',parentId:'1',message:{role:'assistant',content:answer,timestamp:456}}];
 const scan=()=>[...readHistory({HOME:home},home)];
+test('native scans keep reader order and restrict callbacks and problems to selected clients',()=>{
+  file('.dsh/sessions/.segments/sessions.sqlite',[],'unreadable');
+  const clients:string[]=[];
+  const visited=(client:string)=>clients.push(client);
+  expect([...readHistory({HOME:home},home,undefined,['claude','pi'],visited)]).toEqual([]);
+  expect(clients).toEqual(['pi','claude']);
+  clients.length=0;
+  expect([...readHistory({HOME:home},home,undefined,undefined,visited)]).toEqual([{harness:'dsh',reason:'unsupported-database'}]);
+  expect(clients.filter(isHarness)).toEqual(['pi','dsh','codex','claude','antigravity']);
+});
+
 test('recall keeps its existing sources when other clients have indexed sessions',()=>{
   file('.pi/agent/sessions/--demo--/p.jsonl',pi('p'));
   const roam=roamFixture(),t3=t3Fixture();

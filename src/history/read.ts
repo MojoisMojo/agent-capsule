@@ -10,7 +10,7 @@ import {codexLineageProjectionRows,resolveCodexLineage} from '../codex-lineage.t
 import {assertStamp,fileBuffers,jsonLines,prefixDigest,reverseNativeRows,rowsFromFile,SessionChangedError,stamp} from '../session-io.ts';
 import {harnessHomes,type Harness} from '../harnesses/catalog.ts';
 import {historyReaders,type HistoryClient} from './clients.ts';
-import {getHarnessAdapter} from '../harnesses/registry.ts';
+import {nativeFileReaders} from './native-files.ts';
 import {sqliteRows} from '../harnesses/dsh/sqlite.ts';
 import {assertDshJsonlCurrent} from '../harnesses/dsh/storage.ts';
 import {readHistorySummary} from '../harnesses/antigravity/index-db.ts';
@@ -233,9 +233,8 @@ export function* readHistory(env:NodeJS.ProcessEnv=process.env,workspace=process
       const issues:Problem[]=[];
       const historyError=(error:unknown)=>issues.push({harness,reason:failure(error,'unsupported-database')});
       try{
-        const adapter=getHarnessAdapter(harness);
         const titles=harness==='codex'?codexTitles(root,profile):undefined;
-        const files=adapter.files(root,true,{env,userHome,workspace,historyError});
+        const files=nativeFileReaders[harness](root,true,{env,userHome,workspace,historyError});
         const physical=new Map<string,string|null>(),check=versionsFor(root,profile,physical);
         for(const group of candidates(harness,files,physical)){
           const versions:{session:Session;name:string}[]=[];

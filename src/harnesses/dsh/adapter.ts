@@ -2,11 +2,11 @@ import {nativeAdmission} from '../../json-admission.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {randomUUID} from 'node:crypto';
-import {basename,dirname,join} from 'node:path';
+import {join} from 'node:path';
 import {dshInheritedCount,rebindDshOwner} from './admission.ts';
 import {writeJsonRows} from '../../session-io.ts';
-import {assertSqliteSession,sqliteRows,sqliteSessions} from './sqlite.ts';
-import {bucketSessions} from '../session-files.ts';
+import {assertSqliteSession,sqliteRows} from './sqlite.ts';
+import {dshSessionFiles} from './files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import {captureWorkerSpool} from '../worker-spool.ts';
 import {encodeId,projectKey} from '../layout.ts';
@@ -18,15 +18,7 @@ export const dshAdapter:HarnessAdapter<'dsh'>={
   id:'dsh', dialect:harnessDialects.dsh, visibleMessages:desktopMessages,
   captureFiles:'single-log',
   ...nativeAdmission('dsh'),
-  *files(home,includeSkipped,context){
-    const root=join(home,'sessions');
-    const indexed=sqliteSessions(root,context?.historyError);
-    const migrated=new Set(indexed.map(row=>encodeId(row.record.id)));
-    yield* indexed;
-    for(const file of bucketSessions(root,'dsh',includeSkipped,!!context?.historyError)){
-      if(!migrated.has(basename(dirname(file))))yield file;
-    }
-  },
+  files:dshSessionFiles,
   discover:(...args)=>inspectNativeLog('dsh',...args),
   assertRecord:assertSqliteSession,
   assertSourceCurrent:assertDshJsonlCurrent,

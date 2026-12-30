@@ -45,7 +45,9 @@ export function* bucketSessions(root: string, harness: 'pi' | 'dsh', includeSkip
   }
 }
 
-export function* codexSessions(path: string, depth = 0): Generator<string> {
+export const codexSessionFiles=(home:string)=>codexSessions(join(home,'sessions'));
+
+function* codexSessions(path: string, depth = 0): Generator<string> {
   for (const item of entries(path)) {
     if (depth < 3 && item.isDirectory() && (depth === 0 ? /^\d{4}$/ : /^\d{2}$/).test(item.name))
       yield* codexSessions(join(path, item.name), depth + 1);
@@ -53,7 +55,9 @@ export function* codexSessions(path: string, depth = 0): Generator<string> {
   }
 }
 
-export function* claudeTranscripts(root: string): Generator<string> {
+export const claudeSessionFiles=(home:string)=>claudeTranscripts(join(home,'projects'));
+
+function* claudeTranscripts(root: string): Generator<string> {
   for (const project of entries(root)) {
     if (!project.isDirectory()) continue;
     const directory = join(root, project.name);
