@@ -49,6 +49,9 @@ if(nodeExecutable){
   const resolvedNode=existsSync(nodeExecutable)?realpathSync(nodeExecutable):resolve(nodeExecutable);
   toolDirs.push(dirname(resolve(nodeExecutable)));
   runtimes.push(dirname(resolve(nodeExecutable)),dirname(resolvedNode));
+  // npm in Node's bin directory is usually a symlink into the bundled npm package.
+  const npm=resolve(dirname(resolvedNode),'../lib/node_modules/npm');
+  if(files.includes('release-workflow.test.ts') && existsSync(join(npm,'bin/npm-cli.js')))runtimes.push(npm);
   if(resolvedNode.startsWith('/opt/homebrew/')||nodeExecutable.startsWith('/opt/homebrew/')){
     for(const brewDir of ['/opt/homebrew/bin','/opt/homebrew/opt','/opt/homebrew/Cellar','/opt/homebrew/etc/openssl@3']){
       if(existsSync(brewDir))runtimes.push(brewDir);

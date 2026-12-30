@@ -88,6 +88,10 @@ test('recall Enter shows the effective scope in the terminal language and starts
   expect(zh.text).not.toContain('to navigate');
   expect(zh.text).toContain('已选 8 个来源');
   expect(zh.text).toContain('正在收集');
+  expect(zh.text).toContain('DeepSeek 网页版');
+  expect(zh.text).toContain('系统设置 → 数据管理');
+  expect(zh.text).toContain('按钮变成「下载」');
+  expect(zh.text).toContain('ZIP');
   const en=f.tty(['recall'],[['Choose sources','\r']]);
   expect(en.status,en.text).toBe(0);
   expect(en.text).toContain('8 sources selected');
@@ -100,6 +104,17 @@ test('recall Enter shows the effective scope in the terminal language and starts
   expect(single.text).toContain('1 source selected');
   expect(JSON.parse(readFileSync(join(f.env.CAPSULE_HOME,'history/manifest.json'),'utf8')).selected).toEqual(['codex']);
 },20000);
+
+test.skipIf(process.platform!=='linux')('DeepSeek ZIP selection is optional after collection and can be skipped',()=>{
+  const f=fixture();
+  const step=f.tty(['recall'],[['Add sources','5,11\r'],['Enter skips','\r']],{TERM:'dumb'});
+  expect(step.status,step.text).toBe(0);
+  expect(step.text).toContain('ZIP · DeepSeek');
+  expect(step.text).toContain('https://chat.deepseek.com/');
+  expect(step.text).toContain('DeepSeek skipped');
+  expect(step.text).toContain('cap recall import "export.zip" --harness deepseek');
+  expect(JSON.parse(readFileSync(join(f.env.CAPSULE_HOME,'history/manifest.json'),'utf8')).selected).toEqual(['codex']);
+},15000);
 
 test.skipIf(process.platform!=='linux')('recall passes the menu web range to the receiver with a single Enter',async()=>{
   const f=fixture();

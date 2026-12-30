@@ -1,6 +1,6 @@
 # Capsule for Pi
 
-In chat, ask “Use cap to collect chats on this computer.” You’ll see which coding and office clients were included, how many local office accounts were found and, on a desktop, an optional link for ChatGPT and Gemini. Open it within five minutes or ask a follow-up like “Which project had this same timeout last week?”
+In Agent, ask “Use cap to collect chats on this computer.” You’ll see which coding and office clients were included, how many local office accounts were found and, on a desktop, an optional link for ChatGPT and Gemini. Open it within five minutes or ask a follow-up like “Which project had this same timeout last week?”
 
 ## Manual setup and shortcuts
 

@@ -31,8 +31,8 @@ export function updateRange(reset = true) {
   field("confirm").disabled = !selected.length;
   field("confirm").textContent = mode === "import" ? t("Confirm collection", "确认收集") : t("Confirm download", "确认打包");
   field("privacyNote").textContent = mode === "import" ?
-    t("Opens chats in a separate window. Sites may record visits.", "在独立窗口逐条打开聊天，网站可能记录访问。") :
-    t("Opens chats and downloads unencrypted .capchat files.", "逐条打开聊天，下载未加密的 .capchat 文件。");
+    t("Reads messages and visible titles in a separate window. Sites may record visits.", "在独立窗口读取正文和可见标题，网站可能记录访问。") :
+    t("Downloads messages and visible titles in unencrypted .capchat files.", "正文和可见标题将存入未加密的 .capchat 文件。");
 }
 
 export function controls(tab) {

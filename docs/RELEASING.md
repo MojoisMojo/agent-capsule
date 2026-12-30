@@ -23,7 +23,9 @@ These examples assume both branches have `1.3.1` in `package.json`. Blank cells 
 | `dev` | `minor` | | 2 | `v1.4.0-dev.2` |
 | `main` | `minor` | | | `v1.4.0` |
 
-Prepare changes the version only in the build and the packaged manifest. It leaves the source branch and Git-installed plugin versions unchanged and opens no PR. Repeating the same stable bump from an unchanged branch produces the same version. The workflow rejects versions already in use. Choose another increment or review the existing draft.
+Prepare leaves the source branch and Git-installed plugins unchanged. The CLI and packaged manifest use the draft version. When that version differs from the source commit, both packaged READMEs link to the exact npm version in place of the source badge.
+
+Repeating the same stable bump from an unchanged branch produces the same version. The workflow rejects versions already in use. Choose another increment or review the existing draft.
 
 After the archive passes checks and install tests on Linux and macOS, review the **Capsule v…** draft, its target commit, compatibility matrix and assets. **Publish release** creates the Git tag at the tested commit and makes the release public. npm still requires a separate manual run.
 
@@ -50,7 +52,9 @@ On a fresh install, the candidate CLI passes two synthetic conversations through
 
 ## Update the version on `main` through a PR
 
-Run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. The version PR updates `package.json`, the badge, the [developer guide’s archive example](README.md#build-from-source), the Agent Capsule entry in the Claude Code marketplace, and the Claude Code and Antigravity plugin manifests. Pi and DeepSeek Harness use the npm package version.
+Run **Actions → [Start Capsule release](../.github/workflows/version.yml) → Run workflow** on `main`. Choose `patch`, `minor` or `major`. After npm updates `package.json`, [the version script](../scripts/sync-version.mjs) updates the shared README badge, the [developer guide’s archive example](README.md#build-from-source), the Agent Capsule entry in the Claude Code marketplace, and the Claude Code and Antigravity plugin manifests. Pi and DeepSeek Harness use the npm package version.
+
+Leave version numbers alone in ordinary PRs. The installation prompts and the `@latest` and `@next` commands stay the same across releases.
 
 The workflow dispatches [Check Capsule](../.github/workflows/ci.yml) and squash-merges the checked commit. It then calls **Prepare Capsule release** on `main` with the merge SHA and the default bump `current`, so the version increments only once.
 

@@ -6,6 +6,7 @@ import {fixture} from './pi-roam-fixture.ts';
 import {piRoamHome,restorableHarnesses} from '../src/harnesses/catalog.ts';
 import {assertSessionUnchanged,discoverSessions} from '../src/session-discovery.ts';
 import {Store} from '../src/store.ts';
+import {closeGraphSeal} from '../src/storage/graph/seal.ts';
 import {save} from '../src/image.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
 import {rowsFromFile} from '../src/session-io.ts';
@@ -18,7 +19,8 @@ const cli=join(import.meta.dir,'../src/cli.ts');
 function setup(){
   const f=fixture();
   const {home,root,project}=f;
-  const env={HOME:home,PATH:process.env.PATH,TMPDIR:root,CAPSULE_HOME:join(home,'.capsule'),CAPSULE_PI_ROAM_HOME:f.pis};
+  const env={HOME:home,USERPROFILE:home,PATH:process.env.PATH,TMPDIR:root,TEMP:root,TMP:root,
+    SystemRoot:process.env.SystemRoot,CAPSULE_HOME:join(home,'.capsule'),CAPSULE_PI_ROAM_HOME:f.pis};
   function invoke(...args:string[]){
     return spawnSync(process.execPath,[cli,...args,'--json'],{env,cwd:project,encoding:'utf8',timeout:15000});
   }
@@ -28,13 +30,29 @@ function setup(){
     return JSON.parse(child.stdout);
   }
   const store=new Store(join(env.CAPSULE_HOME,'store'));
+  f.onCleanup(()=>closeGraphSeal(store.root));
   return {...f,env,run,invoke,store};
 }
 
+test('Windows Pi Roam finds named instances under local app data, independently of XDG',()=>{
+  const home='C:\\Users\\test',local='D:\\user-data';
+  expect(piRoamHome({LOCALAPPDATA:local,XDG_DATA_HOME:'/xdg'},home,'win32')).toBe(join(local,'Pi','pis'));
+  for(const env of [{},{LOCALAPPDATA:'relative'}])
+    expect(piRoamHome(env,home,'win32')).toBe(join(home,'AppData','Local','Pi','pis'));
+  expect(piRoamHome({USERPROFILE:home},local,'win32')).toBe(join(home,'AppData','Local','Pi','pis'));
+  expect(piRoamHome({USERPROFILE:'relative'},home,'win32')).toBe(join(home,'AppData','Local','Pi','pis'));
+  if(process.platform==='win32'){
+    const f=setup();
+    const env={...f.env,USERPROFILE:f.home,HOME:join(f.root,'shell'),XDG_CONFIG_HOME:join(f.root,'other')};
+    expect(roamTarget(f.pis,env).config).toBe(join(f.home,'.config','pi','server','default'));
+  }
+});
+
 test('explicit profile, XDG and macOS defaults separate same-ID instances, pin main and location',async()=>{
-  const {home,root,project,pis,instance,server,env}=setup();
+  const {home,project,pis,instance,server,env}=setup();
   expect(piRoamHome({},home,'linux')).toBe(join(home,'.local','share','pi','pis'));
-  expect(piRoamHome({XDG_DATA_HOME:root},home,'linux')).toBe(join(root,'pi','pis'));
+  expect(piRoamHome({XDG_DATA_HOME:'/xdg'},home,'linux')).toBe(join('/xdg','pi','pis'));
+  expect(piRoamHome({XDG_DATA_HOME:'relative'},home,'linux')).toBe(join(home,'.local','share','pi','pis'));
   expect(piRoamHome({},home,'darwin')).toBe(join(home,'Library','Application Support','Pi','pis'));
   const second=fixture(project);
   second.worker.close();second.server.close();
@@ -55,6 +73,11 @@ test('explicit profile, XDG and macOS defaults separate same-ID instances, pin m
 test('Roam CLI captures a local main, exports and restores a text-only archive to every receiver',()=>{
   const {project,root,pis,run,invoke,store,worker,server,addSession}=setup();
   const other=addSession('sibling');
+  worker.fork();
+  run('recall','--local','--harness','pi-roam');
+  const [main]=run('history','question sample','--harness','pi-roam').items;
+  expect(run('history','excluded-before-summary','--session',main.id).items).toHaveLength(1);
+  expect(run('history','branch answer 30','--branches',main.id).items).toHaveLength(1);
   writeFileSync(join(project,'read.txt'),'selected file');
   writeFileSync(join(project,'unrelated.txt'),'excluded-local');
   const found=run('sessions','pi-roam','--grep','sample').sessions;
@@ -66,7 +89,7 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
   expect(image).toMatchObject({harness:'pi-roam',workspaceMode:'used',content:{chat:'text'},view:{summaryRows:[0]}});
   expect(store.json(image.workspace)).toMatchObject({entries:[{name:'read.txt'}]});
   const archive=[...validateDistributionGraph(store,saved.image)].map(key=>readFileSync(store.objectPath(key),'utf8')).join('');
-  expect(archive).not.toMatch(/excluded-|sibling|toolCall|toolResult|approval|providerCache/);
+  expect(archive).not.toMatch(/excluded-|sibling|branch (prompt|answer)|toolCall|toolResult|approval|providerCache/);
   expect(archive).toContain('kept summary');
   expect(run('export','draft','-o',join(root,'copy.capsule')).image).toBe(saved.image);
   expect(invoke('save','--harness','pi-roam','--session',worker.path,'-c','full').stderr).toContain('only -c text');
@@ -85,7 +108,8 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
     expect(text).toContain('inherited');
     expect(text).toContain('question sample');
     expect(text).toContain('final answer');
-    expect(text).not.toContain('excluded-');
+    expect(text,host).not.toMatch(/excluded-|sibling|branch (prompt|answer)/);
+    expect(output,host).not.toMatch(/excluded-|sibling|branch (prompt|answer)/);
     expect(surface.calls).toHaveLength(0);
     expect(surface.results).toHaveLength(0);
     expect(readFileSync(join(restored.workspace,'read.txt'),'utf8')).toBe('selected file');
@@ -94,8 +118,11 @@ test('Roam CLI captures a local main, exports and restores a text-only archive t
 
 test('load queues text once, then returns the allocated Roam session on retry without touching either store',async()=>{
   const {project,run,env,instance,server,worker}=setup();
+  worker.fork();
   const snapshot=()=>[server,worker].map(store=>store.db.prepare('SELECT last_seq,next_id FROM chord_meta').get());
   const before=snapshot();
+  run('recall','--local','--harness','pi-roam');
+  expect(run('history','branch answer 30','--include-internal').items).toHaveLength(1);
   run('save','sample@default:10','-t','handoff');
   const load=()=>run('load','handoff','--to','pi-roam','--here');
   const first=load();
@@ -110,7 +137,7 @@ test('load queues text once, then returns the allocated Roam session on retry wi
       commits++;
       expect(id).toBe('allocated');
       expect(job.lines[0]).toMatchObject({summary:true,role:'user'});
-      expect(JSON.stringify(job)).not.toMatch(/excluded-|toolCall|toolResult|approval|providerCache/);
+      expect(JSON.stringify(job)).not.toMatch(/excluded-|branch (prompt|answer)|toolCall|toolResult|approval|providerCache/);
       expect(job.lines).toEqual([...rowsFromFile(first.session)]);
     },
   });
@@ -186,7 +213,7 @@ test('Roam shares mask identifiers in both representations and preserve summary 
 
 test('documented input, admission and selected turns exclude injected non-text data',()=>{
   const {worker,project,store}=setup();
-  const doc=readFileSync(join(import.meta.dir,'../docs/session-formats/pi-roam.md'),'utf8');
+  const doc=readFileSync(join(import.meta.dir,'../docs/session-formats/pi-roam.md'),'utf8').replace(/\r\n/g,'\n');
   const example=JSON.parse(doc.split('```json\n')[1].split('\n')[0]);
   worker.append(14,10,example);
   const {image:key}=save(store,{harness:'pi-roam',workspace:project,session:worker.path,

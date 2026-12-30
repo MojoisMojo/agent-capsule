@@ -1,12 +1,14 @@
 # Using Agent Capsule
 
-[Quickstart](../README.md) · [简体中文](USAGE.zh-CN.md)
+[Quick start](../README.md#quick-start) · [简体中文](USAGE.zh-CN.md)
 
 ## Set up a client
 
-### In chat
+### In Agent
 
-Send your agent the [installation request](../README.md#install). Approve access when prompted. If you use cap often, choose **Always allow** for cap or switch this chat to Auto. Start a new chat if prompted and try one of these requests.
+Choose a [stable or preview installation prompt](../README.md#install-and-update). Stable is the default. For native Windows transfers, office app history or bulk web collection, choose 1.4 or later.
+
+Approve access when prompted, then try one of these requests.
 
 | Client | What to ask |
 | --- | --- |
@@ -18,19 +20,28 @@ Send your agent the [installation request](../README.md#install). Approve access
 
 No past conversations yet? [Try a sample](#try-a-sample). To check for updates, ask “Is there a newer version of cap?”
 
+### Other agents
+
+Any agent that can run cap locally can [collect and search chats](#find-past-chats) or write a year-end letter in the current conversation. Reading or restoring that app’s own sessions requires [native support](MIGRATION-MATRIX.md).
+
+If your client supports skills, ask your agent to install the [generic skill](../skills/agent-capsule/SKILL.md). For manual setup, download the raw file and follow your client’s import instructions. If it uses folders, save it as `agent-capsule/SKILL.md` in the documented skills directory, keeping any custom files intact.
+
+Reload if needed. In a new conversation, check that the client lists `agent-capsule`, then ask “Which version of Agent Capsule is installed on this computer?” to verify command access.
+
 ### In a terminal
 
-Run `cap setup` to configure detected clients and `cap doctor` to check them. Use `cap.cmd` on [native Windows](#native-windows). If DSH reports `locked`, quit Desktop and run `cap setup --dsh-profile desktop`. For Pi alone, use `pi install npm:agent-capsule`. For Antigravity alone, use `cap setup --antigravity`.
+On [native Windows](#native-windows), use the PowerShell steps below. On macOS, Linux or WSL, the [install command](../README.md#install-and-update) installs the CLI, configures detected clients with `cap setup` and checks them with `cap doctor`. If DSH reports `locked`, quit Desktop and run `cap setup --dsh-profile desktop`. For Pi alone, use `pi install npm:agent-capsule`. For Antigravity alone, use `cap setup --antigravity`.
 
-Check for updates with `cap update --check` and confirm with `cap update`. Rerun `cap setup` after a manual upgrade. If npm times out, try `npm install -g agent-capsule@latest --registry=https://registry.npmmirror.com`. [Installation and update details](../INSTALL.md)
+Check your current channel with `cap update --check` and confirm with `cap update`. Rerun `cap setup` after a manual upgrade. If npm times out, add `--registry=https://registry.npmmirror.com` to the `npm install` step before the first `&&` and try again. [Installation and update details](../INSTALL.md)
 
 [Pi Roam](../integrations/pi-roam/README.md) transfers text only. [T3 Code](session-formats/t3code.md#receive-in-t3-code) receives sessions through Codex or Claude Code. See `cap move --help` for available targets.
 
 ## Find past chats
 
-**In chat**, ask “Use cap to collect chats on this computer.” The reply lists the clients, conversations and local office accounts included. Then try a follow-up.
+**In Agent**, ask “Use cap to collect chats on this computer.” The reply lists the clients, conversations and local office accounts included. Then try a follow-up.
 
 - “Why did we choose that caching strategy? Show me the original discussion.”
+- “How many chats were active in March? Group their titles by topic.”
 - “Have we seen this timeout in another project? How did we fix it?”
 - “Walk me through the changes to sign-in over the last two weeks. What’s still undecided?”
 - “Find last week’s debugging session about retries. I’d like to pick up where I left off in that project.”
@@ -43,11 +54,13 @@ cap history "cache" --role user
 cap history --session SESSION_ID
 ```
 
+**Browse by month** · `cap history --since 2026-03-01 --until 2026-04-01` lists chats with messages in March (UTC). It excludes April 1 and undated messages. Each result shows the chat title when available and a preview from March. With `--json`, pass `nextOffset` as `--offset` until it returns `null`. Count the items across all pages to get the number of chats. Each item's `count` is the number of messages that month.
+
 **What’s included** · Capsule checks Codex, Claude Code, Pi, DSH, Antigravity, WorkBuddy, QwenWork and DuMate Personal on this computer. It skips missing apps and includes all local office accounts by default. On a desktop, the result includes a [web collection link](#import-web-chats) valid for five minutes. Open it to include ChatGPT or Gemini. Your browser stays closed until you choose to use it.
 
 ### Office chats
 
-**In chat**, narrow the request to “Use cap to collect just my Codex and WorkBuddy chats.” To include only one office account, ask your agent to help you select its short ID.
+**In Agent**, narrow the request to “Use cap to collect just my Codex and WorkBuddy chats.” To include only one office account, ask your agent to help you select its short ID.
 
 **In a terminal**, mix clients with `cap recall --local --harness codex,workbuddy`. For one account, replace `ID` in `cap recall --local --harness workbuddy --profile ID` with its 12-character ID from the JSON result. Use `cap recall import chat.json --harness doubao` for Doubao files. [Accounts and file formats (Chinese)](OFFICE-RECAP.md)
 
@@ -55,7 +68,7 @@ cap history --session SESSION_ID
 
 Download the [paper review sample](samples/systems-paper-reviewer.capsule) to try importing a conversation.
 
-**In chat**, give your agent the file location and ask “Use cap to inspect this sample. How many turns does it contain?” Once you see four turns, try “Import it into a new Codex project and tell me where to open it.”
+**In Agent**, give your agent the file location and ask “Use cap to inspect this sample. How many turns does it contain?” Once you see four turns, try “Import it into a new Codex project and tell me where to open it.”
 
 **In a terminal** with the Codex CLI installed, run these commands from the download folder.
 
@@ -68,19 +81,24 @@ Look for `4 turns` in the inspection summary. Follow the printed resume command 
 
 ## Native Windows
 
-**In chat**, ask your agent to install Capsule on Windows. The collection and transfer requests above work here too.
+**In Agent**, choose a [release](../README.md#install-and-update). For native transfers, choose a 1.4 release or later. Earlier releases support chat history on Windows and transfers in WSL2.
 
-**In a terminal**, use PowerShell, Node.js 22.13+ (24 recommended) and npm. Use `npm.cmd` and `cap.cmd` throughout to keep your current execution policy.
+**In a terminal**, use PowerShell, Node.js 22.13+ (24 recommended) and npm. Use `@latest` for stable or replace it with `@next` for the preview.
 
 ```powershell
 npm.cmd install -g agent-capsule@latest
 cap.cmd setup
-cap.cmd doctor
+cap.cmd --version
+```
+
+To collect and search local chats, run these commands.
+
+```powershell
 cap.cmd recall --local
 cap.cmd history "cache"
 ```
 
-Run the first two commands in the source project. Replace `1` with a completed session's number. Copy the archive privately to the receiver and run the last command from the folder containing it.
+**Transfers (1.4+)** · Check the clients with `cap.cmd doctor`. Run the first two commands in the source project. Replace `1` with a completed session's number. Copy the archive privately to the receiver and run the last command from the folder containing it.
 
 ```powershell
 cap.cmd sessions
@@ -92,9 +110,9 @@ Follow the printed PowerShell command to resume. Projects that omit generated fi
 
 ## Change computers
 
-**In chat**, ask “Use cap to pack this conversation and the project files outside the project folder.” Transfer the file privately. Give the agent on the other computer its location and ask “Restore this capsule to a new folder so I can continue in Codex.”
+**In Agent**, ask “Use cap to pack this conversation and the project files outside the project folder.” Transfer the file privately. Give the agent on the other computer its location and ask “Restore this capsule to a new folder so I can continue in Codex.”
 
-To open an archive in chat, select it with **+ → File** in DSH Desktop or `@` completion in Pi and ask “Restore this capsule to a new folder.”
+To open an archive, select it with **+ → File** in DSH Desktop or `@` completion in Pi and ask “Restore this capsule to a new folder.”
 
 **In a terminal**, follow these steps.
 
@@ -109,7 +127,7 @@ To open an archive in chat, select it with **+ → File** in DSH Desktop or `@` 
 
 ## Share a solution
 
-**In chat**, ask “Use cap to make a text-only capsule of the exchange where we fixed the caching bug. Check it for private details.”
+**In Agent**, ask “Use cap to make a text-only capsule of the exchange where we fixed the caching bug. Check it for private details.”
 
 **In a terminal**, check the session number with `cap sessions`. This example keeps only the first exchange from session 1 and omits project files, rules and skills.
 
@@ -122,15 +140,36 @@ cap audit ../lesson.capsule
 
 ## Search across computers
 
-**In chat**, ask “Use cap to find our caching discussion on this computer and my workstation.” Pick the workstation when prompted. Without SSH, ask “Pack my chat history so I can search it on another computer.” Transfer the file and tell the other agent “Use cap to import this history archive.”
+**In Agent**, ask “Use cap to find our caching discussion on this computer and my workstation.” Pick the workstation when prompted. Without SSH, ask “Pack my chat history so I can search it on another computer.” Transfer the file and tell the other agent “Use cap to import this history archive.”
 
 **In a terminal**, run `cap recall` to select sources or press Enter for this computer. Use `cap recall --list-hosts` to list SSH aliases without connecting or `cap recall --host workstation` to include that machine. SSH scans only the five coding clients on the remote host. Choose hosts where Capsule may [prepare a runtime and install or update itself](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport). Check the last collection time with `cap history --status`.
 
 Without SSH, run `cap recall export -o chats.hcapsule` on the source computer. This includes local coding and office chats plus indexed web, Doubao and DuMate Enterprise imports. Add `--index` to refresh local history at the same time. Transfer the file and run `cap recall import chats.hcapsule` on the other computer. History archives are searchable. To resume in a client’s sidebar, [transfer the session](#change-computers).
 
+### Pi and Pi Roam history
+
+Classic Pi uses the last entry saved to disk to select the active branch. Run `cap recall --local --harness pi`, then find the main History ID with `cap history --harness pi`. Default search and annual totals use the active branch.
+
+- List other paths with `cap history --branches MAIN_ID` or search just those paths with `cap history "phrase" --branches MAIN_ID`. Use `cap history --session BRANCH_ID` to read a branch from its shared beginning.
+- If the active path has no visible text, find alternatives with `cap history --harness pi --include-internal`. **Pi History stores alternate branches in plaintext and includes them in exports and SSH collection.** Check earlier wording before sharing. [Branches and edits](session-formats/pi.md#offline-history)
+
+Select Pi Roam explicitly with `cap recall --local --harness pi-roam`. To collect it alongside other local coding or office clients, list them in one command, such as `cap recall --local --harness pi,pi-roam,codex --json`. Give the receipt's `directory` to the Recap skill as an existing snapshot. Each scan replaces `manifest.json`, so separate scans do not combine their lists.
+
+Choose a named instance with `CAPSULE_PI_ROAM_INSTANCE`. The read-only scan saves visible user and assistant text since the latest reset to plaintext Capsule History, including turns before compaction. Edits and omissions still apply. Search with `cap history --harness pi-roam` and find other verified paths with `cap history --branches MAIN_ID`. **Shared sessions may include several people. Offline history cannot verify which messages are yours.** Check the source before using those messages in a personal review.
+
+Default scans, `--harness all`, SSH and History exports skip Roam. Native handoff sends only active text and any current context summary. Earlier turns recovered by History and alternate paths stay local. Refreshing retires obsolete search entries, though older plaintext files may remain on disk. [Coverage and limits](session-formats/pi-roam.md#local-history)
+
 ## Import web chats
 
-**In chat**, open the link in your local collection result or ask “Use cap to collect my ChatGPT and Gemini web chats.” Signed in only through Safari on your Mac? Try “Use Safari to collect just my Gemini chats from the past year.” Already have an official ZIP? Give your agent the file location and ask it to import the archive directly.
+**In Agent**, open the link in your local collection result or ask “Use cap to collect my ChatGPT and Gemini web chats.” Signed in only through Safari on your Mac? Try “Use Safari to collect just my Gemini chats from the past year.” Already have an official ZIP? Give your agent the file location and ask it to import the archive directly.
+
+**DeepSeek Web**
+
+1. Open [DeepSeek](https://chat.deepseek.com/), click your avatar at the bottom left and choose **System Settings** → **Data Management**.
+2. Under **Export all conversations**, click **Export**. Wait for the button to change to **Download**, then click it to save the ZIP. If **Download** is already available, click it directly.
+3. Return to this chat and ask “Import my DeepSeek web ZIP and continue the review.” Give the agent the local path or attach the original ZIP. Prefer a local path for private data. You can also continue now and add the ZIP later.
+
+In a terminal, run `cap recall import "deepseek.zip" --harness deepseek` with your file path. For extracted exports, import the `chat_sessions` folder or the older `conversations.json` directly. Search with `cap history --harness deepseek` for web chats or `--harness dsh` for the local DeepSeek Harness.
 
 **In a terminal**, run `cap recall --harness chatgpt,gemini` to open the browser or `cap recall` to pick sites and a date range. For a ZIP, run `cap recall import "export.zip"` in your downloads folder using the actual filename. Leave it zipped.
 
@@ -149,14 +188,25 @@ Both methods support `--web-range`. The default, `since`, collects all visible s
 
 When you select a site, Cap prefers your default browser if it is one of these four. Otherwise it looks for a compatible browser on this computer. If you open the link in Firefox or Safari, choose **Copy this link** and paste it into a supported browser on the same computer within five minutes.
 
-1. Keep the guide open. On first use, open the extensions address shown in the guide in another tab, enable developer mode and load the `extension` folder.
-2. Allow access to the selected sites and sign in if prompted. Leave the collection page and work window open until you see the result.
+For the first installation, keep the guide open and follow these steps.
 
-**Windows** · In Chrome, click **Show folder** in the guide and drag the highlighted folder onto the extensions page. In Edge, turn on **Developer mode**, choose **Load unpacked** and paste the copied folder path into the picker’s address bar.
+1. Click **Copy extensions address**. Paste it into the browser address bar in a new tab and press Enter.
+2. On the extensions page, turn on **Developer mode**.
+3. Return to the guide and choose one installation method.
+   - **Drag the folder**. Click **Show folder** and drag the entire `extension` folder from the file manager onto the extensions page. On macOS, Finder highlights it inside a hidden directory. If dragging doesn’t work, use the next method.
+   - **Copy the path**. Click **Copy folder path**. Return to the extensions page and click **Load unpacked**. Paste the path into the folder picker that opens.
+     - On Windows, paste into the picker’s address bar, press Enter and click **Select Folder**.
+     - On macOS, press Cmd + Shift + G, paste the path, press Return and confirm the `extension` folder.
+     - On Linux desktops, press Ctrl + L, paste the path, press Enter and confirm the `extension` folder.
 
-**macOS** hides `~/.capsule`. Click **Show folder** in the guide to highlight the extension folder in Finder. You can also press Cmd + Shift + G in the folder picker and paste the path.
+The guide continues automatically after installation. Allow access to the selected sites and sign in if prompted. Leave the collection page and work window open until you see the result.
 
-**Linux desktops** · Press Ctrl + L in the folder picker and paste the path.
+The extension saves batches to History in the background. If History is busy or a receipt is missing, it continues reading other chats and retries automatically. If Cap identifies an invalid chat, the others can still be saved. When a site requests a pause, the extension works on other sites first. If more than 15 seconds remain when it returns, the page shows when you can resume.
+
+**If any imports are unconfirmed**, save the `.capchat` files before closing the page. Keep them private because they contain unencrypted chats. Collect chats marked “Invalid chat format” again. For troubleshooting, share only the log, which contains counts, versions and status information.
+
+- **In Agent**, tell your local agent where you saved the files and ask it to import them into History, keeping changed versions.
+- **In a terminal**, open your downloads folder and run `cap recall import "capsule-chats-1.capchat" --on-conflict keep-both` with the actual filename. Cap skips identical records.
 
 #### Safari on a Mac
 
@@ -168,11 +218,13 @@ Specify `--safari` even when Safari is your default browser. No extension is nee
 
 #### Check results and transfer chats
 
+Browser collection keeps visible sidebar titles from ChatGPT and Gemini. Official ChatGPT exports can also supply titles. Gemini Takeout records individual activities without the original conversation names. To fill in missing titles on older imports, collect those chats again with the updated extension or Safari.
+
 Run `cap history --status` to check message counts and date coverage for each site. Once collection finishes, run `cap recall export --harness chatgpt,gemini -o web.hcapsule` to export both sites, including previously saved chats. Transfer the unencrypted file privately.
 
 SSH and headless servers receive no link. Collect web chats once on your main desktop and import a ZIP or `.hcapsule` on the server if needed.
 
-If a site rate-limits you, Capsule continues with other sites and retries up to twice per site. If the wait exceeds an hour or retries fail, repeat the same selection later or use an official ZIP.
+Capsule retries a rate-limited site up to twice. If chats remain unread, repeat the same selection after the indicated time or use an official ZIP.
 
 ### Import an official ZIP
 

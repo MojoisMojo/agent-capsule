@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {afterEach,expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
-import {dirname,join} from 'node:path';
+import {dirname,join,posix} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Store,saveFromImage,saveCaptureRecords,load,type RecordValue} from '../src/index.ts';
 import {treePaths} from '../src/inspect.ts';
@@ -80,7 +80,7 @@ test('text and calls physically remove hidden data from both planes, with paired
   const calls=snapshot('calls');
   for(const result of [text,calls]){
     for(const term of ['RAW-TRACE','RAW-OUTPUT','HIDDEN-THOUGHT','PRIVATE-PROMPT'])expect(result.text).not.toContain(term);
-    expect(result.text).toContain(workspace);
+    expect(store.json<any>(result.image.view.messages[0]).content[0].text).toContain(workspace);
     expect(result.text).toContain('First answer');
   }
   expect(text.text).not.toContain('toolCall');
@@ -111,9 +111,9 @@ test('text and calls physically remove hidden data from both planes, with paired
 
 test('share defaults, path modes, turn windows and offline derivation keep the original graph detached',()=>{
   const {store,save,workspace,home,capture,put,paths}=fixture();
-  const unknown=join(String.fromCharCode(47),'Users','fixture','personal');
+  const unknown=posix.join(String.fromCharCode(47),'Users','fixture','personal');
   put(join(workspace,'src/extra'),workspace+' '+home+' '+unknown);
-  const custom=join(String.fromCharCode(47),'volume','fixture','private');
+  const custom=posix.join(String.fromCharCode(47),'volume','fixture','private');
   const url='https://example.invalid/path/to/docs';
   capture.messages[0].content+=' '+unknown+' '+custom+' '+url;
   const original=save({workspace:'all',skills:'auto'});
@@ -246,7 +246,7 @@ test('all 108 share overrides select the four dimensions independently on an off
   const {store,save,paths,workspace,home,capture,put}=fixture();
   put(join(workspace,'unreferenced'),'unreferenced');
   execFileSync('git',['init','-q'],{cwd:workspace,env:{PATH:process.env.PATH,HOME:home,GIT_CONFIG_NOSYSTEM:'1'}});
-  const unknown=join(String.fromCharCode(47),'volume','mock','private');
+  const unknown=posix.join(String.fromCharCode(47),'volume','mock','private');
   capture.messages[0].content+=' '+unknown;
   const source=store.putJson(save({workspace:'git',skills:'auto'}));
   rmSync(home,{recursive:true});
@@ -293,4 +293,44 @@ test('automatic text keeps follow-ups with their reply and excludes unanswered t
   expect(()=>save({...flags,chat:'calls'})).toThrow('closed');
   capture.native.splice(-4);
   expect(()=>save(flags)).toThrow('No answered text to share');
+});
+
+test('private Pi text keeps the successful retry once and preserves original turn numbers',()=>{
+  const {save,capture,store}=fixture();
+  const ask={role:'user',content:[{type:'text',text:'Same question'}]};
+  const failed={role:'assistant',stopReason:'error',content:[],errorMessage:'PRIVATE-FAILURE'};
+  const reply={role:'assistant',stopReason:'stop',content:[{type:'text',text:'Done'}]};
+  const system={role:'system',content:'Changed model'};
+  const rows=[ask,failed,failed,system,ask,failed,ask,failed,system,ask,reply,ask,reply];
+  capture.messages=rows;
+  capture.native.splice(1,Infinity,...rows.map((message,i)=>({type:'message',id:String(i+1),parentId:i?String(i):null,message})));
+  const flags={chat:'text',workspace:'none',skills:'none'};
+  const saved=save(flags);
+  expect(saved.workflow).toMatchObject({sourceTurns:5,selectedTurns:[4,5]});
+  expect(saved.notes.join(' ')).toContain('3 failed');
+  const projected=saved.view.messages.map(id=>store.json<RecordValue>(id));
+  expect(projected.map(m=>m.role)).toEqual(['user','assistant','user','assistant']);
+  expect(projected[0].content).toEqual(ask.content);
+  expect(save({...flags,turns:'4-5'}).view.messages).toEqual(saved.view.messages);
+  expect(()=>save({...flags,turns:'1'})).toThrow('closed');
+  expect(()=>save({...flags,chat:'calls'})).toThrow('closed');
+  const full=store.putJson(save({}));
+  expect(store.image(saveFromImage(store,full,saveSettings(flags)).image).view.messages).toEqual(saved.view.messages);
+  expect([...store.reachable(store.putJson(saved))].map(k=>store.get(k).toString()).join(' ')).not.toContain('PRIVATE-FAILURE');
+});
+
+test('private Pi text never collapses distinct questions, unproven retries or an unfinished tool round',()=>{
+  const {save,capture}=fixture();
+  const ask={role:'user',content:'Retry me'};
+  const failed={role:'assistant',stopReason:'error',content:[]};
+  const reply={role:'assistant',stopReason:'stop',content:[{type:'text',text:'Done'}]};
+  const call={role:'assistant',content:[{type:'toolCall',id:'call',name:'read',arguments:{path:'file'}}]};
+  const result={role:'toolResult',toolCallId:'call',toolName:'read',content:[{type:'text',text:'result'}]};
+  for(const prefix of [[ask],[{...ask,content:'Other request'},failed],[ask,{...failed,stopReason:'aborted'}],
+    [ask,call,failed],[ask,call,result,failed]]){
+    const rows=[...prefix,ask,reply];
+    capture.messages=rows;
+    capture.native.splice(1,Infinity,...rows.map((message,i)=>({type:'message',id:String(i+1),parentId:i?String(i):null,message})));
+    expect(()=>save({chat:'text',workspace:'none',skills:'none'})).toThrow('closed');
+  }
 });

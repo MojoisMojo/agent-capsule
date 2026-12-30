@@ -22,7 +22,7 @@ import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeSource} from './office/local.ts';
 import {officeArchive} from './office/archive.ts';
-import {acceptsWebFile,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
+import {type WebFileClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -148,7 +148,7 @@ export async function upgradeBrowserHistory(home=capsuleHome()){
   if(!lstatSync(join(home,'history',indexName),{throwIfNoEntry:false}))return;
   await withHistory(home,async(_root,_folder,_started,index)=>{
     if(!needsPreviewIndex(index.db))return;
-    webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db)).reconcile();
+    webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db)).reconcile();
     index.finish();
   });
 }
@@ -158,22 +158,47 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
     const created:string[]=[],conflictIds:string[]=[];
     let imported=0,duplicates=0,conflicts=0,skipped=0,partial=0,messages=0;
     const sources=new Set<string>();
+    // Pi emits a main path before its siblings. A conflicting main can be
+    // skipped or kept under a new ID. Its children must follow that decision.
+    const piVersions=new Map<string,{id?:string}|null>();
     let hasWeb=false;
     let dates:ReturnType<typeof webDateIndex>|undefined;
     try{
       const ignored=await read((source,result)=>{
         sources.add(source);
-        if(result.harness==='chatgpt'||result.harness==='gemini')hasWeb=true;
+        if(isWebHistoryClient(result.harness))hasWeb=true;
         if('reason' in result){skipped++;return;}
+        const piMain=result.harness==='pi' && !result.messages[0]?.sidechain;
+        if(result.harness==='pi' && result.linkedParent){
+          const owner=piVersions.get(digest(source,result.profile,result.linkedParent));
+          if(owner===null){skipped++;return;}
+          // An equal main from another source has no local parent in this
+          // archive. Keep unique side text searchable without crossing sources.
+          if(owner)result={...result,linkedParent:owner.id,id:owner.id?digest(result.id,owner.id):result.id};
+        }
+        const piBranch=result.harness==='pi' && result.linkedParent;
         let file=prepareSession(folder,source,result);
-        const web=result.harness==='chatgpt'||result.harness==='gemini';
-        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,['chatgpt','gemini'],index.db));
-        if(index.has(file.entry)){duplicates++;return;}
-        if(index.existing(file.entry) || lstatSync(file.path,{throwIfNoEntry:false})){
+        const web=isWebClient(result.harness);
+        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db));
+        const existing=index.existing(file.entry);
+        // The same alternate may belong to two kept versions. Deduplicate
+        // within its owner, not against a different version's identical text.
+        if(piBranch?existing===file.entry.sha256:index.refreshDuplicate(file.entry,result.messages)){
+          if(piMain && existing!==file.entry.sha256){
+            const other=prepareSession(folder,source,{...result,id:digest(result.id,file.entry.sha256)});
+            const owner=index.existing(other.entry)===file.entry.sha256?{id:other.entry.id}:{};
+            piVersions.set(digest(source,result.profile,result.id),owner);
+          }
+          duplicates++;return;
+        }
+        if(existing || lstatSync(file.path,{throwIfNoEntry:false})){
           conflicts++;
           if(conflictIds.length<20)conflictIds.push(digest(file.entry.path).slice(0,16));
+          const version=digest(result.id,file.entry.sha256);
+          if(piMain)piVersions.set(digest(source,result.profile,result.id),keepBoth?{id:version}:null);
           if(!keepBoth)return;
-          file=prepareSession(folder,source,{...result,id:digest(result.id,file.entry.sha256)});
+          file=prepareSession(folder,source,{...result,id:version});
+          if(piBranch && index.existing(file.entry)===file.entry.sha256){duplicates++;return;}
           if(index.existing(file.entry))throw new Error('History version conflict');
         }
         space(folder,Buffer.byteLength(file.body));
@@ -213,20 +238,21 @@ export function importBrowserChats(bytes:Buffer|undefined,keepBoth=false,home=ca
   });
 }
 
-export async function importHistory(file:string,keepBoth=false,home=capsuleHome(),expected?:WebClient){
+export async function importHistory(file:string,keepBoth=false,home=capsuleHome(),expected?:WebFileClient){
   const state=lstatSync(file);
   if(/\.zip$/i.test(file) && state.isFile()){
     const {readWebZip}=await import('./web-zip.ts');
     return importSessions(home,keepBoth,add=>readWebZip(file,add,expected));
   }
-  if(/\.html$/i.test(file) && state.isFile() && expected!=='chatgpt'){
+  if(/\.html$/i.test(file) && state.isFile() && (!expected || expected==='gemini')){
     const {readTakeout}=await import('./takeout.ts');
     return importSessions(home,keepBoth,async add=>readTakeout(file,session=>add('import:gemini',session)));
   }
-  if(/\.capchat$/i.test(file) && state.isFile())
+  if(/\.capchat$/i.test(file) && state.isFile() && expected!=='deepseek')
     return importBrowserChats(readObservation(file,previewLimit),keepBoth,home,expected);
   if(state.isDirectory() || /\.json$/i.test(file))
     return importSessions(home,keepBoth,add=>readWebFiles(file,add,expected));
+  if(expected==='deepseek')throw new Error('Choose the DeepSeek web ZIP, conversations.json or chat_sessions folder.');
   if(expected)throw new Error('Choose the web export ZIP, extracted chat file or .capchat preview.');
   if(!state.isFile() || state.size>maxBytes)throw new Error('Expected a regular history archive up to 8 GiB.');
   return importSessions(home,keepBoth,async add=>{
@@ -263,7 +289,7 @@ export async function transferHistory(args:string[],values:Record<string,unknown
   if(values['on-conflict']===undefined || keepBoth){
     if(action==='import' && args.length===2 && file && allowed('harness','on-conflict')){
       const client=values.harness;
-      if(isOfficeSelector(client)){
+      if(acceptsTranscriptFile(client)){
         return importSessions(capsuleHome(),keepBoth,async add=>{
           for(const row of officeFile(client,resolve(cwd,file)))add('import:'+row.harness,row);
         });
