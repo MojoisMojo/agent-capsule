@@ -1,10 +1,8 @@
 # Install Agent Capsule
 
-First [choose the release and installation method](#1-choose-the-release-and-host). Verify the CLI version before using it to configure clients.
+Run the installation yourself using the [client’s permission controls](#permissions-in-chat). Keep commands and diagnostics out of chat unless requested.
 
-Run each command yourself with [host permissions](#permissions-in-chat) and check its result. Keep commands and diagnostics out of chat unless requested. Without a local shell, use the host’s plugin manager if supported. If neither route is available, give one next step, such as opening this request in a local agent.
-
-Installation alone never authorizes reading chats. Leave transcripts untouched.
+Installation alone never authorizes reading chats.
 
 ## 1. Choose the release and host
 
