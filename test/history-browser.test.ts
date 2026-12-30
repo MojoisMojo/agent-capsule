@@ -671,7 +671,7 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
     headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
   try{
     expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini','doubao-web']});
-    for(const path of ['/import','/export','/zip/chatgpt','/zip/gemini'])expect((await post(path)).status).toBe(403);
+    for(const path of ['/alive/login','/import','/export','/zip/chatgpt','/zip/gemini'])expect((await post(path)).status).toBe(403);
     expect(existsSync(join(home,'history'))).toBeFalse();
   }finally{await post('/done');}
 },15000);
@@ -746,10 +746,14 @@ test('a per-run receiver starts during another write, accepts only its selected 
     expect((await reveal(url.origin)).status).toBe(429);
     expect((await post('/claim',null,'https://example.org')).status).toBe(403);
     expect((await post('/claim',null,origin,'wrong')).status).toBe(403);
+    expect((await post('/alive/login')).status).toBe(409);
     expect((await post('/import',sample())).status).toBe(409);
     expect((await post('/export')).status).toBe(409);
     expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini'],empty:['gemini']});
     expect(()=>readFileSync(ticket)).toThrow();
+    expect((await post('/alive/login',null,origin,'wrong')).status).toBe(403);
+    expect((await post('/alive/login')).status).toBe(200);
+    expect((await post('/alive')).status).toBe(200);
     expect((await post('/claim')).status).toBe(409);
     expect((await post('/zip/chatgpt',{})).status).toBe(409);
     expect((await post('/zip/gemini',{})).status).toBe(415);

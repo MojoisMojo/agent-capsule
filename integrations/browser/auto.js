@@ -907,7 +907,9 @@ async function waitForSignIn(run) {
   field("login").hidden = false;
   field("bar").removeAttribute("value");
   chrome.windows.update(tasks[0].window,{focused:true}).catch(() => {});
+  run.receiver?.waitingForLogin(true);
   const task = await Promise.race(tasks.map(item=>item.ready));
+  run.receiver?.waitingForLogin(false);
   field("login").hidden = true;
   if (run.stop) return;
   run.waiting.delete(task.tab);
