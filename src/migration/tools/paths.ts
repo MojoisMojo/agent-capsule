@@ -1,10 +1,10 @@
 import {realpathSync,statSync} from 'node:fs';
-import {harnessDialects} from './harnesses/tool-catalog.ts';
+import {harnessDialects} from '../../harnesses/tool-catalog.ts';
 import {win32,relative,resolve,sep} from 'node:path';
-import {archiveFilePath,pathSyntax,rebasePath,withinArchive} from './migration-paths.ts';
+import {archiveFilePath,pathSyntax,rebasePath,withinArchive} from '../../migration-paths.ts';
 import {fileURLToPath} from 'node:url';
-import {inside} from './paths.ts';
-import type {Harness,RecordValue} from './types.ts';
+import {inside} from '../../paths.ts';
+import type {Harness,RecordValue} from '../../types.ts';
 
 export interface ToolPathBindings {
   sourceCwd?:string;

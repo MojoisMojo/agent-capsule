@@ -1,4 +1,4 @@
-import type {Harness} from './types.ts';
+import type {Harness} from '../../types.ts';
 
 export interface RestoredSession {
   harness:Harness;

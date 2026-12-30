@@ -1,5 +1,5 @@
 import {DshTurnBoundary,milliseconds,piBoundary} from './turn-boundary.ts';
-import {markPreviousTurn,markUnanswered} from '../save-boundary.ts';
+import {markPreviousTurn,markUnanswered} from '../migration/capture/boundary.ts';
 import {completeFrames} from '../zstd-frames.ts';
 // Discover persisted, completed checkpoints without loading a host or executing its configuration.
 import {

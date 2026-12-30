@@ -56,7 +56,7 @@ try {
       toolCalled:'exec_command',workspaceResult:'SAPPHIRE',requests:requests[phase].length};
   }
   const project=resolve(import.meta.dir,'../..');
-  const sourceFiles=['src/adapter.ts','src/codex-calls.ts','src/harnesses/codex/patch.ts','src/codex-rollout.ts','src/convert-stream.ts','src/dialect-stream.ts','src/image.ts',
+  const sourceFiles=['src/adapter.ts','src/codex-calls.ts','src/harnesses/codex/patch.ts','src/codex-rollout.ts','src/migration/conversion/stream.ts','src/migration/conversion/dialect.ts','src/image.ts',
     'src/json-admission.ts','src/paths.ts','src/session-io.ts','src/tool-dialects.ts','benchmark/probes/codex-host.ts','benchmark/probes/codex-equivalence.ts'];
   const sourceHashes=Object.fromEntries(sourceFiles.map(file=>[file,createHash('sha256').update(readFileSync(join(project,file))).digest('hex')]));
   const report={version:1,sourceHashes,system:{os:process.platform,arch:process.arch},projectInstructionsObserved:true,codexVersion:CODEX_VERSION,image:checkpoint.image,raw:results,

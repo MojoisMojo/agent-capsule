@@ -1,9 +1,9 @@
-import {t3Provider} from './harnesses/t3code/target.ts';
-import {unsignedHandoff} from './harnesses/claude/import.ts';
-import {groupCodexCalls} from './codex-calls.ts';
-import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
-import type { Harness, RecordValue } from './types.ts';
-import {handoffNotice, rewriteToolMessages, targetBuiltinTools, type ConversionOptions, type ToolHandoff} from './dialect-stream.ts';
+import {t3Provider} from '../../harnesses/t3code/target.ts';
+import {unsignedHandoff} from '../../harnesses/claude/import.ts';
+import {groupCodexCalls} from '../../codex-calls.ts';
+import {getHarnessAdapter,getReceiver} from '../../harnesses/registry.ts';
+import type { Harness, RecordValue } from '../../types.ts';
+import {handoffNotice, rewriteToolMessages, targetBuiltinTools, type ConversionOptions, type ToolHandoff} from './dialect.ts';
 
 function* messagesOf(context: RecordValue, messages: Iterable<RecordValue>, target: Harness): Generator<RecordValue> {
   if (target === 'dsh' && typeof context.effectiveSystem === 'string') {

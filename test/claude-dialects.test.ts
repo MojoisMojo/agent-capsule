@@ -37,7 +37,7 @@ test('readable foreign reasoning is labeled in Claude history and tool results r
 });
 
 test('reasoning-only source messages survive Claude conversion while opaque reasoning stays archived',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const changes:string[]=[];
   const incoming:RecordValue[]=[
     {role:'user',content:'Check the synthetic invariant.'},

@@ -1,14 +1,14 @@
-import {t3Provider} from './harnesses/t3code/target.ts';
-import {codexShellResults} from './harnesses/codex/shell-trace.ts';
-import {codexBuiltinName} from './harnesses/codex/builtins.ts';
+import {t3Provider} from '../../harnesses/t3code/target.ts';
+import {codexShellResults} from '../../harnesses/codex/shell-trace.ts';
+import {codexBuiltinName} from '../../harnesses/codex/builtins.ts';
 import {createHash} from 'node:crypto';
-import {defaultBuiltinTools, translateBuiltinCall, translateBuiltinResult, type BuiltinCallMapping} from './tool-dialects.ts';
-import type {Harness, Json, RecordValue} from './types.ts';
-import type {MigrationState} from './migration-state.ts';
-import {declarationIsNative} from './tool-provenance.ts';
-import {relocateBuiltinPaths,type ToolPathBindings} from './tool-paths.ts';
-import {codexArtifactMedia} from './harnesses/codex/artifact-media.ts';
-import {MAX_SESSION_RECORD_BYTES} from './session-io.ts';
+import {defaultBuiltinTools, translateBuiltinCall, translateBuiltinResult, type BuiltinCallMapping} from '../../tool-dialects.ts';
+import type {Harness, Json, RecordValue} from '../../types.ts';
+import type {MigrationState} from '../../migration-state.ts';
+import {declarationIsNative} from '../../tool-provenance.ts';
+import {relocateBuiltinPaths,type ToolPathBindings} from '../tools/paths.ts';
+import {codexArtifactMedia} from '../../harnesses/codex/artifact-media.ts';
+import {MAX_SESSION_RECORD_BYTES} from '../../session-io.ts';
 
 export interface ToolHandoff {
   version: 1;

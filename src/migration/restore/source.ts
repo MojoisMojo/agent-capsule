@@ -1,14 +1,14 @@
-import {claudeVisibility} from './claude-checkpoint.ts';
-import {relocateClaudeRow,rewriteClaudeArchive} from './claude-transcript.ts';
-import {inspectCodexReceiverCheckpoint} from './codex-rollout.ts';
-import {desktopMessages} from './desktop-text.ts';
-import {codexSourceRows} from './harnesses/codex/restore.ts';
-import {claudeTodoState,foldMigrationState} from './migration-state.ts';
-import {nativeBytes} from './native-objects.ts';
-import {relocate} from './paths.ts';
-import {jsonLines} from './session-io.ts';
-import type {Store} from './store.ts';
-import type {Harness,Image,RecordValue} from './types.ts';
+import {claudeVisibility} from '../../claude-checkpoint.ts';
+import {relocateClaudeRow,rewriteClaudeArchive} from '../../claude-transcript.ts';
+import {inspectCodexReceiverCheckpoint} from '../../codex-rollout.ts';
+import {desktopMessages} from '../../desktop-text.ts';
+import {codexSourceRows} from '../../harnesses/codex/restore.ts';
+import {claudeTodoState,foldMigrationState} from '../../migration-state.ts';
+import {nativeBytes} from '../../native-objects.ts';
+import {relocate} from '../../paths.ts';
+import {jsonLines} from '../../session-io.ts';
+import type {Store} from '../../store.ts';
+import type {Harness,Image,RecordValue} from '../../types.ts';
 
 // Every consumer gets a fresh iterator. Probing the header or visibility must
 // never consume a record needed for replay, projection or the exported View.

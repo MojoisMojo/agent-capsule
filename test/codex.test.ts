@@ -170,7 +170,7 @@ test('a linked parent cannot redirect a Codex receiver into the active home',asy
 });
 
 test('overlapping Codex call batches reach Pi and DSH as one assistant followed by every result',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const call=(id:string)=>({role:'assistant',content:[{type:'toolCall',id,name:'exec_command',arguments:{cmd:'ls'}}]});
   const output=(id:string)=>({role:'toolResult',toolName:'exec_command',toolCallId:id,content:[{type:'text',text:'ok'}],isError:false});
   const input=[call('a'),call('b'),output('b'),call('c'),output('a'),output('c')];
@@ -185,7 +185,7 @@ test('overlapping Codex call batches reach Pi and DSH as one assistant followed 
 });
 
 test('a source-only result inside a mixed parallel group never interrupts target calls',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const assistant:RecordValue={role:'assistant',content:[
     {type:'toolCall',id:'keep',name:'exec_command',arguments:{cmd:'ls'}},
     {type:'toolCall',id:'host',name:'write_stdin',arguments:{session_id:1}}]};

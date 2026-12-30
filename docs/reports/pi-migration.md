@@ -86,11 +86,11 @@ Pi 的 `branch()` 可以先改变内存 leaf，尚未追加时需要调用者显
 
 ## 工具轨迹与跨 Harness 投影
 
-Pi assistant 的 `toolCall.arguments` 是对象，工具结果用 `role: toolResult`、`toolCallId`、`toolName` 和 `isError` 表示。导入 DSH 时，Agent Capsule 把参数编码为 DSH 的 JSON 字符串，保持调用 ID 与结果配对，thinking 文本转换为 reasoning block。源镜像保留完整 Pi 原生记录，导入动作写进 `recovery.json.changes`。[转换代码](../../src/convert-stream.ts)
+Pi assistant 的 `toolCall.arguments` 是对象，工具结果用 `role: toolResult`、`toolCallId`、`toolName` 和 `isError` 表示。导入 DSH 时，Agent Capsule 把参数编码为 DSH 的 JSON 字符串，保持调用 ID 与结果配对，thinking 文本转换为 reasoning block。源镜像保留完整 Pi 原生记录，导入动作写进 `recovery.json.changes`。[转换代码](../../src/migration/conversion/stream.ts)
 
 ### Native replay metadata 的双层投影
 
-Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 级 replay metadata。DSH 的 `llm-pi-ai` adapter 使用这些字段恢复 provider-native 历史。Agent Capsule 将源消息已经提供的元数据投影到 `source.replayState`，采用上游 `pi-ai` v2 envelope，并使 metadata blocks 与转换后的 content blocks 按索引对齐。[Agent Capsule piReplayState](../../src/convert-stream.ts) · [DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
+Pi 的 assistant 还携带 `api`、provider/model、response identity 和 block 级 replay metadata。DSH 的 `llm-pi-ai` adapter 使用这些字段恢复 provider-native 历史。Agent Capsule 将源消息已经提供的元数据投影到 `source.replayState`，采用上游 `pi-ai` v2 envelope，并使 metadata blocks 与转换后的 content blocks 按索引对齐。[Agent Capsule piReplayState](../../src/migration/conversion/stream.ts) · [DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
 | 层级 | 从 Pi 保留的字段 | 目标 DSH 表达 |
 | --- | --- | --- |

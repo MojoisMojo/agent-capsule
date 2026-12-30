@@ -2,7 +2,7 @@ import {appendFileSync,truncateSync} from 'node:fs';
 import {inspectPiEntry} from '../pi-view.ts';
 import {submittedText} from '../desktop-text.ts';
 import {boundedJson,fileBuffers,positionedRows,reverseNativeRows} from '../session-io.ts';
-import {previousTurnNote,unansweredNote} from '../save-boundary.ts';
+import {previousTurnNote,unansweredNote} from '../migration/capture/boundary.ts';
 import type {CaptureSpool} from '../sessions/spool.ts';
 
 export function milliseconds(value:unknown):number|undefined{

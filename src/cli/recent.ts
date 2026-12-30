@@ -1,4 +1,4 @@
-import {savedBoundary} from '../save-boundary.ts';
+import {savedBoundary} from '../migration/capture/boundary.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {fstatSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';

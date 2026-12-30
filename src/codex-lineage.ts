@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {closeSync,existsSync,lstatSync,mkdirSync,mkdtempSync,openSync,opendirSync,readFileSync,readSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {basename,dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {previousTurnNote,unansweredNote} from './save-boundary.ts';
+import {previousTurnNote,unansweredNote} from './migration/capture/boundary.ts';
 import {CodexSaveBoundary,captureCodexSpool,codexQuestionRows,codexId,completeCodexCompaction,CodexRolloutError,validateCodexRow} from './codex-rollout.ts';
 import {codexBuffers,compressedRollout} from './codex-io.ts';
 import {assertStamp,fileBuffers,jsonLines,positionedRows,stamp,verifiedObjectBuffers,writeAll,type SourceStamp} from './session-io.ts';

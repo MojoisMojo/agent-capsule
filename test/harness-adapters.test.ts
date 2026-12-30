@@ -8,7 +8,7 @@ import {load,save} from '../src/image.ts';
 import {nativeAdmission,validateNativeStream} from '../src/json-admission.ts';
 import {Store} from '../src/store.ts';
 import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
-import {relocateBuiltinPaths} from '../src/tool-paths.ts';
+import {relocateBuiltinPaths} from '../src/migration/tools/paths.ts';
 import {writeAntigravityFixture} from './antigravity-fixture.ts';
 
 test('offline admission and the live adapters use the same native format checks',()=>{
@@ -45,7 +45,7 @@ test('graph proof storage is independent of the store, archive formats and clien
 
 test('Pi Roam can discover history without loading save projections or the harness registry',async()=>{
   const inputs=await bundledSources('src/harnesses/pi-roam/adapter.ts');
-  expect(inputs.filter(file=>/src\/(save-chat|convert-stream|harnesses\/registry)\.ts$/.test(file))).toEqual([]);
+  expect(inputs.filter(file=>/src\/(save-chat|migration\/conversion\/stream|harnesses\/registry)\.ts$/.test(file))).toEqual([]);
 });
 
 test('the shared Roam inbox and history protocol run without the plugin SDK or a Capsule checkout',async()=>{

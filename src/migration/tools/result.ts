@@ -1,5 +1,5 @@
-import type {DatabaseSync} from './sqlite.ts';
-import type {Harness,Json,RecordValue} from './types.ts';
+import type {DatabaseSync} from '../../sqlite.ts';
+import type {Harness,Json,RecordValue} from '../../types.ts';
 
 const object=(value:unknown):value is RecordValue=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const integer=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);

@@ -9,7 +9,7 @@ import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,stamp,writeAl
 import {openMessageOutput,type CaptureSpool} from '../../sessions/spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {sessionDirectory,workspaceMissing} from '../../worktree-roots.ts';
-import {markPreviousTurn,markUnanswered,previousTurnNote,questionsOnlyNote,unansweredNote} from '../../save-boundary.ts';
+import {markPreviousTurn,markUnanswered,previousTurnNote,questionsOnlyNote,unansweredNote} from '../../migration/capture/boundary.ts';
 import {recoverQuestions} from './questions.ts';
 import {IncompleteMirror,antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
 import {AntigravityCalls} from './tool-calls.ts';

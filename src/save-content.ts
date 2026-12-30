@@ -6,7 +6,7 @@ import {rewriteCodexLineage,validateCodexLineageArchive} from './codex-lineage.t
 import {assertDistributionRef} from './distribution.ts';
 import {automaticTextShare,projectChat,withEvidence} from './save-chat.ts';
 import {portableWorkspace,resourceRoot} from './portable-paths.ts';
-import {successfulReads} from './save-skills.ts';
+import {successfulReads} from './migration/capture/skills.ts';
 import {selectGitDelta} from './git-state.ts';
 import {treePaths} from './inspect.ts';
 import {maskPersonalPaths,relocateText,scrubText} from './paths.ts';
@@ -16,7 +16,7 @@ import {nativeBytes, storeSessionRows} from './native-objects.ts';
 import {withStoreActivity} from './store-activity.ts';
 import {canonical} from './object-format.ts';
 import type {Store} from './store.ts';
-import {usedWorkspacePaths} from './tool-paths.ts';
+import {usedWorkspacePaths} from './migration/tools/paths.ts';
 import {collectionSummary,type Image,type Json,type RecordValue,type TreeNode} from './types.ts';
 import {filterTree,skillResources,workspaceFilter,type WorkspaceMode} from './workspace-mode.ts';
 

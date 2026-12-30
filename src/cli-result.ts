@@ -1,4 +1,4 @@
-import {previousTurnNote,questionsOnlyNote,unansweredNote,missingWorkspaceNote} from './save-boundary.ts';
+import {previousTurnNote,questionsOnlyNote,unansweredNote,missingWorkspaceNote} from './migration/capture/boundary.ts';
 import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {assertGitDestination} from './git-state.ts';
 import {shellWord} from './cli-paths.ts';

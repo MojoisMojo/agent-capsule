@@ -6,7 +6,7 @@
 | Last Verified Date | 2026-12-18 |
 | Analyzed Harness Version | `0.135.0` · `4daceea869704f9f35e0a3949fc34711ef978a4e` · CLI Responses rollout and Desktop app-server · `0.166.0-alpha.6` Desktop schema · CLI `0.179.0` (latest audit) |
 | Verification Status | Production Verified |
-| Capsule Adapter Entrypoints | [Reader and projector](../../src/codex-rollout.ts) · [Discovery](../../src/harnesses/codex/adapter.ts) · [Calls](../../src/codex-calls.ts) · [Dialect](../../src/dialect-stream.ts) · [Desktop receiver](../../src/harnesses/codex/receiver.ts) |
+| Capsule Adapter Entrypoints | [Reader and projector](../../src/codex-rollout.ts) · [Discovery](../../src/harnesses/codex/adapter.ts) · [Calls](../../src/codex-calls.ts) · [Dialect](../../src/migration/conversion/dialect.ts) · [Desktop receiver](../../src/harnesses/codex/receiver.ts) |
 
 ## 1. Storage layout and workspace indexing
 

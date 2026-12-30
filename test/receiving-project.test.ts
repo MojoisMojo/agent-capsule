@@ -3,7 +3,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkS
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {desktopRestore} from '../src/desktop-restore.ts';
-import {convertSessionRows} from '../src/convert-stream.ts';
+import {convertSessionRows} from '../src/migration/conversion/stream.ts';
 import {save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {writeJsonRows} from '../src/session-io.ts';

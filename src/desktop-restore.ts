@@ -12,7 +12,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {withStoreActivity} from './store-activity.ts';
 import {validateDistributionGraph} from './distribution.ts';
 import {capsuleHome,restoreDestination} from './capsule-paths.ts';
-import {resumeTarget} from './restore-receipt.ts';
+import {resumeTarget} from './migration/restore/receipt.ts';
 import {roamTarget} from './harnesses/pi-roam/target.ts';
 import {acknowledgement,enqueue,inbox} from '../integrations/pi-roam/inbox.ts';
 import {rowsFromFile} from './session-io.ts';

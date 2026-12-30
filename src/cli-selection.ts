@@ -2,7 +2,7 @@ import {rmSync} from 'node:fs';
 import {captureSessionSpool} from './adapter.ts';
 import {rowsFromFile} from './session-io.ts';
 import {referenceMessages,selectedMessages} from './save-chat.ts';
-import {usedWorkspacePaths} from './tool-paths.ts';
+import {usedWorkspacePaths} from './migration/tools/paths.ts';
 import {basename} from 'node:path';
 import {clip,displayText,width,type Display} from './cli-ui.ts';
 import {promptChoice,terminalAnswer} from './cli/confirm.ts';

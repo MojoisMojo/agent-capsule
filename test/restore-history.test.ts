@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {hasRestoredHistory,inheritRestoredHistory,registerRestoredHistory,type RestoredHistoryLocation} from '../src/restore-history.ts';
 import type {CaptureSpool} from '../src/sessions/spool.ts';
 import {stamp,writeJsonRows} from '../src/session-io.ts';
-import {convertSessionRows} from '../src/convert-stream.ts';
+import {convertSessionRows} from '../src/migration/conversion/stream.ts';
 import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {auditShare} from '../src/share-audit.ts';

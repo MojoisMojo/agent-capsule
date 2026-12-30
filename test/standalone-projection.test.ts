@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { captureSessionSpool } from '../src/adapter.ts';
-import { convertSessionRows } from '../src/convert-stream.ts';
+import { convertSessionRows } from '../src/migration/conversion/stream.ts';
 
 for (const harness of ['pi', 'dsh'] as const) {
   test(`standalone ${harness} capture restores model-visible content without a source checkout`, () => {
