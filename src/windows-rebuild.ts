@@ -5,7 +5,7 @@ import {homedir} from 'node:os';
 import {dirname, join, relative, resolve, win32} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {SandboxRuntimeConfig} from '@anthropic-ai/sandbox-runtime';
-import {assertHostName} from './host-fs.ts';
+import {assertHostName} from './platform/fs.ts';
 import {inside} from './paths.ts';
 import type {RebuildContract} from './policy.ts';
 

@@ -1,4 +1,4 @@
-import {applyDirectoryMode,createPortableSymlink,linkSpelling,physicalBytes} from './host-fs.ts';
+import {applyDirectoryMode,createPortableSymlink,linkSpelling,physicalBytes} from './platform/fs.ts';
 import { createHash } from 'node:crypto';
 import {progress,progressTick} from './progress.ts';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';

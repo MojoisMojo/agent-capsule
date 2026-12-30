@@ -1,4 +1,4 @@
-import {publishDirectory} from './host-fs.ts';
+import {publishDirectory} from './platform/fs.ts';
 import {receiveT3} from './harnesses/t3code/receiver.ts';
 import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessHome} from './harnesses/catalog.ts';

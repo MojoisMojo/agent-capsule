@@ -1,5 +1,5 @@
 import {archiveDirectory} from './migration-paths.ts';
-import {applyDirectoryMode,publishDirectory} from './host-fs.ts';
+import {applyDirectoryMode,publishDirectory} from './platform/fs.ts';
 import {t3Delivery,t3Provider,type T3Provider} from './harnesses/t3code/target.ts';
 import {getHarnessAdapter,getReceiver} from './harnesses/registry.ts';
 import {assertGitDestination,restoreGitState} from './git-state.ts';

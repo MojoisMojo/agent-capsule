@@ -1,4 +1,4 @@
-import {probeCommandSync} from './host-command.ts';
+import {probeCommandSync} from './platform/command.ts';
 import {spawnSync} from 'node:child_process';
 import {accessSync, constants, readdirSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';

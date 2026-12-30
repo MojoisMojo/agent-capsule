@@ -1,4 +1,4 @@
-import {applyDirectoryMode} from './host-fs.ts';
+import {applyDirectoryMode} from './platform/fs.ts';
 import {randomUUID} from 'node:crypto';
 import {constants,copyFileSync,cpSync,linkSync,lstatSync,mkdirSync,readdirSync,readlinkSync,realpathSync,renameSync,rmdirSync,symlinkSync,unlinkSync} from 'node:fs';
 import {basename,dirname,join,relative,resolve,sep} from 'node:path';

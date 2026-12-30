@@ -1,4 +1,4 @@
-import {physicalBytes} from './host-fs.ts';
+import {physicalBytes} from './platform/fs.ts';
 import { createHash } from 'node:crypto';
 import { constants, closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, posix, resolve } from 'node:path';

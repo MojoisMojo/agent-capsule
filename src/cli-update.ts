@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {executable} from './host-locations.ts';
-import {execCommandSync,probeCommandSync} from './host-command.ts';
+import {execCommandSync,probeCommandSync} from './platform/command.ts';
 import {existsSync,readFileSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter,join,resolve} from 'node:path';

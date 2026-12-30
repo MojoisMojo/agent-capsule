@@ -1,5 +1,5 @@
 import {mkdirSync,readFileSync,realpathSync,rmdirSync,rmSync,statSync} from 'node:fs';
-import {probeCommandSync as spawnSync} from '../../host-command.ts';
+import {probeCommandSync as spawnSync} from '../../platform/command.ts';
 import {isAbsolute,join,posix,relative,resolve} from 'node:path';
 import {executable} from '../../host-locations.ts';
 import {alreadyInstalled,cliVersion,disabledRegistration,json,name,needsUpgrade,object,packageRoot,pluginVersion,read,registration,updateMessage,writeAtomic,type Registration} from '../../integration-files.ts';
