@@ -6,10 +6,11 @@ export function doubaoCounts(data, stats = {}) {
   const type = detail?.trialType;
   if ([1,2,3].includes(type)) add((data.messages ? "readType" : "failedType") + type);
   const issues = ["type","identity","missingMessages","missingChain","login","denied","business",
-    "network","http","json","empty","filtered","chain"];
+    "fetch","timeout","stream","aborted","reader","encoding","temporary","http","json","empty","filtered","chain"];
   if (issues.includes(data?.issue)) add(data.issue);
   if (Number.isInteger(data?.code) && Math.abs(data.code) <= 99999999) add("status" + data.code);
-  for (const key of ["hidden","unknownRole","noText","otherContent","noTextBlock","unreadableText"]) {
+  for (const key of ["hidden","unknownRole","noText","otherContent","noTextBlock","unreadableText",
+    "retryFirstPage","retryLaterPage","retryFetch","retryTimeout","retryStream","retryTemporary","recovered"]) {
     const n = detail?.counts?.[key];
     if (Number.isSafeInteger(n) && n > 0 && n <= 1000000) add(key,n);
   }

@@ -15,7 +15,7 @@ export function followGeminiLink(expected, clock) {
       new URL(location.href).searchParams.has("authuser")) return false;
   const menu = 'nav,aside,[role="navigation"],mat-sidenav,side-navigation-content';
   const link = [...document.querySelectorAll(':is(' + menu + ') a[href]')].find(a =>
-    a instanceof HTMLAnchorElement && a.href === expected && (!a.target || a.target === "_self") &&
+    a instanceof HTMLAnchorElement && a.href.replace(/\/$/, "") === expected && (!a.target || a.target === "_self") &&
     !a.hasAttribute("download") && !a.hasAttribute("ping") &&
     !a.closest('[hidden],[inert],[aria-hidden="true"],user-query,model-response,[contenteditable="true"]') &&
     a.checkVisibility({opacityProperty:true,visibilityProperty:true}));
@@ -72,7 +72,7 @@ export function followGeminiLink(expected, clock) {
   async function metadata(response) {
     if (!active || !same() || !response.ok || !response.url.startsWith(site + "/")) return;
     const url = new URL(response.url);
-    if (!url.pathname.endsWith("/batchexecute") || url.searchParams.get("rpcids") !== "hNvQHb") return;
+    if (!url.pathname.endsWith("/batchexecute") || !url.searchParams.get("rpcids")?.split(",").includes("hNvQHb")) return;
     const reader = response.clone().body?.getReader();
     if (!reader) return;
     try {
@@ -108,18 +108,21 @@ export function followGeminiLink(expected, clock) {
 export async function visitGemini(tabId, url, read, isActive, onProgress) {
   const target = {tabId}, key = crypto.randomUUID();
   if (isActive && /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[a-f0-9]{1,64}$/.test(url)) {
-    let previous = -1, stalled = 0;
+    let mostLinks = 0, advances = 0, stalled = 0, rewind = true;
     const end = Date.now() + 60000;
     while (isActive() && Date.now() < end) {
-      const step = await guarded(tabId,listChats,[null,null,true,url]).catch(()=>null);
-      if (step?.error === "rateLimited") return step;
+      const step = await guarded(tabId,listChats,[null,null,true,url,null,rewind]).catch(()=>null);
+      if (step?.error) return step;
       if (step === "found") break;
-      if (step && step.count !== previous) {
+      if (step?.rewound) rewind = false;
+      // A virtual sidebar can replace all visible links without changing
+      // their count. Report advances, not the size of the current window.
+      if (step && (step.moved || step.count > mostLinks)) {
+        mostLinks = Math.max(mostLinks, step.count);
         stalled = 0;
-        onProgress?.(step.count);
+        onProgress?.(++advances);
       }
       else if (++stalled >= (step?.count ? 24 : 40)) break;
-      previous = step?.count;
       await new Promise(resolve => setTimeout(resolve,step?.moved ? 120 : 350));
     }
     if (!isActive()) return;
@@ -127,8 +130,9 @@ export async function visitGemini(tabId, url, read, isActive, onProgress) {
   // Client-side navigation may keep the outgoing transcript mounted.
   // The old identifiers stay in the isolated world, never in History.
   await chrome.scripting.executeScript({target,func:()=>{
-    globalThis.capsulePreviousGemini = new Set([...document.querySelectorAll("user-query,model-response")]
-      .filter(n=>n.checkVisibility()).map(n=>n.parentElement?.id).filter(Boolean));
+    const old = [...document.querySelectorAll("user-query,model-response")].filter(n=>n.checkVisibility());
+    globalThis.capsulePreviousGeminiNodes = new WeakSet(old);
+    globalThis.capsulePreviousGemini = new Set(old.map(n=>n.parentElement?.id).filter(Boolean));
   }}).catch(()=>{});
   const followed = await chrome.scripting.executeScript({target,world:"MAIN",func:followGeminiLink,args:[url,key]})
     .then(frames => frames[0]?.result).catch(() => false);

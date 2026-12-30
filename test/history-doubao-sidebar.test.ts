@@ -8,7 +8,8 @@ const origin='https://www.doubao.com';
 // Each function is injected independently. Simulate a sidebar which only
 // loads another page after a visible bottom crossing, with no spinner.
 function fixture(hiddenUntil:number, target=30, site=origin) {
-  const location=new URL(site===origin?site+'/chat/':site+'/');
+  const gemini=site==='https://gemini.google.com';
+  const location=new URL(site+(site===origin?'/chat/':gemini?'/app':'/'));
   let now=0, loaded=30, due=Infinity, titleReads=0;
   const events:{count:number;sample:{background:boolean;recheck:boolean;quiet:number}}[]=[];
   const area={
@@ -42,7 +43,7 @@ function fixture(hiddenUntil:number, target=30, site=origin) {
       if(selector==='[data-testid="union_message"]')return [{closest:()=>null,checkVisibility:()=>true}];
       if(!selector.includes('a[href]'))return [];
       if(rows.length)return rows;
-      const base=site+(site===origin?'/chat/':'/c/');
+      const base=site+(site===origin?'/chat/':gemini?'/app/':'/c/');
       return Array.from({length:loaded},(_,i)=>new Anchor(base+(i+1)));
     },
   };
@@ -56,7 +57,7 @@ function fixture(hiddenUntil:number, target=30, site=origin) {
       resolve();
     },
   });
-  return {rows,Row,Anchor,events,elapsed:()=>now,titleReads:()=>titleReads,
+  return {rows,Row,Anchor,events,location,elapsed:()=>now,titleReads:()=>titleReads,
     scan:(mode='collect')=>script(listChats)('job',null,false,null,mode),layout:()=>script(inspectLayout)()};
 }
 
@@ -94,10 +95,25 @@ test('Doubao layout markers use the same visible, distinct, same-origin chats as
   assert.equal(titleReads(),0);
 });
 
-test('ChatGPT keeps its own quiet-window behavior in background tabs',async()=>{
-  const f=fixture(Infinity,30,'https://chatgpt.com');
-  assert.equal((await f.scan()).reason,'settled');
-  assert.ok(f.elapsed()<30000);
+test('ChatGPT and Gemini preserve partial background results and resume delayed pagination',async()=>{
+  for(const site of ['https://chatgpt.com','https://gemini.google.com']){
+    const partial=fixture(Infinity,90,site);
+    const result=await partial.scan();
+    assert.equal(result.reason,'stalled');
+    assert.equal(result.background,true);
+    assert.equal(result.items.length,30);
+    const resumed=await fixture(21000,90,site).scan();
+    assert.equal(resumed.reason,'settled');
+    assert.equal(resumed.count,90);
+  }
+});
+
+test('Gemini stops if the account selector changes during enumeration',async()=>{
+  const f=fixture(0,30,'https://gemini.google.com');
+  const pending=f.scan();
+  f.location.search='?authuser=4';
+  assert.equal((await pending).error,'page');
+  assert.equal((await f.scan()).error,'page');
 });
 
 const {installDoubaoSidebar}=await import(new URL('../integrations/browser/doubao.js',import.meta.url).href);

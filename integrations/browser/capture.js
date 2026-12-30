@@ -4,16 +4,17 @@ import {doubaoChat} from "./doubao.js";
 // Chrome serializes this function into the isolated world of the active tab.
 // Keep the URL check here so navigation between clicking and reading fails closed.
 export async function captureChat(expected, expand = false, popupId, clock, activityClock) {
-  const current = () => location.origin + location.pathname.replace(/\/$/, "");
-  const start = current();
   const chat = location.origin === "https://chatgpt.com";
+  const current = () => !chat && new URL(location.href).searchParams.has("authuser") ?
+    null : location.origin + location.pathname.replace(/\/$/, "");
+  const start = current();
   const route = chat
     ? /^\/(?:g\/[\w-]+\/)?c\/([\w-]{1,128})\/?$/
     : location.origin === "https://gemini.google.com"
       ? /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/([\w-]{1,128})\/?$/
       : null;
   const id = route?.exec(location.pathname)?.[1];
-  if (!id) return {error: "page"};
+  if (!id || !start) return {error: "page"};
   if (expected && start !== expected) {
     // Project chats and Gem chats can acquire a prefix on navigation.
     // Never relax origin, chat ID or Gemini account checks.
@@ -23,7 +24,6 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
         (!chat && (account(target.pathname) !== account(location.pathname) || target.searchParams.has("authuser"))))
       return {error: "page"};
   }
-  if (!chat && new URL(location.href).searchParams.has("authuser")) return {error: "page"};
 
   // Read only known prose containers. Do not fall back to the page body,
   // sidebars, composer, attachments, or hidden reasoning.
@@ -79,8 +79,10 @@ export async function captureChat(expected, expand = false, popupId, clock, acti
   }
   if (!chat && globalThis.capsulePreviousGemini) {
     if ([...document.querySelectorAll(candidates)].some(node =>
-      globalThis.capsulePreviousGemini.has(node.parentElement?.id) && visible(node, excluded))) return {error:"changing"};
+      (globalThis.capsulePreviousGeminiNodes?.has(node) || globalThis.capsulePreviousGemini.has(node.parentElement?.id)) &&
+      visible(node, excluded))) return {error:"changing"};
     delete globalThis.capsulePreviousGemini;
+    delete globalThis.capsulePreviousGeminiNodes;
   }
   // Read only publication metadata bound to a single message. Prose,
   // sidebar recency, and shared question/answer containers aren't clocks.
@@ -573,7 +575,9 @@ export function messageClock(clock) {
     document.removeEventListener(clock, read);
     document.removeEventListener(clock + "-stop", stop);
   };
-  const timer = setTimeout(stop, 110000);
+  // Match the 180 s ChatGPT and 90 s Gemini expansion budgets. Normal
+  // reads remove this listener in finally, including on cancellation.
+  const timer = setTimeout(stop, chat ? 200000 : 110000);
   document.addEventListener(clock, read);
   document.addEventListener(clock + "-stop", stop);
   return true;
@@ -639,11 +643,13 @@ export function needsVerification() {
 
 // Chrome also injects this function on its own. Only collect links in
 // navigation controls. Never treat a link in a message as a conversation.
-export async function listChats(job, expected, openSidebar = false, wanted, mode) {
+export async function listChats(job, expected, openSidebar = false, wanted, mode, rewind = true) {
   const site = location.origin;
   const chat = site === "https://chatgpt.com";
   const doubao = site === "https://www.doubao.com";
   if (!chat && !doubao && site !== "https://gemini.google.com") return;
+  const ambiguousAccount = () => !chat && !doubao && new URL(location.href).searchParams.has("authuser");
+  if (ambiguousAccount()) return {error:"page"};
   if (doubao && !/^\/chat(?:\/(?:bot\/chat\/)?\d{1,32})?\/?$/.test(location.pathname)) return;
   const account = url => /^\/u\/\d+\//.exec(url.pathname)?.[0] || "";
   const route = doubao ? /^\/chat\/(?:bot\/chat\/)?(\d{1,32})\/?$/ :
@@ -654,7 +660,7 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   if (wanted) {
     const target = new URL(wanted);
     if (chat || doubao || !(route.test(location.pathname) || /^\/(?:u\/\d+\/)?app\/?$/.test(location.pathname)) ||
-        new URL(location.href).searchParams.has("authuser") || account(target) !== account(location) ||
+        target.search || target.hash || account(target) !== account(location) ||
         target.origin !== site || !route.test(target.pathname)) return;
   }
   const items = new Map();
@@ -756,46 +762,57 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
   while (Date.now() < until) {
     const stop = globalThis.capsuleSiteLimit?.();
     if (stop) return {...stop,count:items.size};
-    if (site + location.pathname.replace(/\/$/, "") !== start) return;
+    if (ambiguousAccount()) return {error:"page"};
+    if (location.origin + location.pathname.replace(/\/$/, "") !== start) return;
     const before = items.size;
     const areas = scan();
     if (wanted && [...items.values()].some(item => item.url === wanted && !item.current)) return "found";
     if (items.size > before) lastAdded = Date.now();
-    // Doubao may suspend bottom-of-list observers in an occluded window.
+    // Browsers may suspend bottom-of-list observers in an occluded window.
     // Keep polling and scrolling, but require fresh, visible evidence of
     // the end of the list. Stay within the collector's 35 s idle deadline.
     const resumed = background && !sample.background;
-    if (doubao) {
-      if (background !== sample.background || items.size > before) {
-        rechecked = false;
-        hiddenQuiet = quiet = 0;
-      }
-      background = sample.background;
+    if (background !== sample.background || items.size > before) {
+      rechecked = false;
+      hiddenQuiet = quiet = 0;
     }
+    background = sample.background;
     if (Date.now() - lastAdded > 30000) return background ? {...report("stalled"),background:true} : report("stalled");
     if (items.size >= limit) return report("limit");
     const busy = [...document.querySelectorAll(':is(' + menu + ') :is([aria-busy="true"],[role="progressbar"],mat-progress-spinner)')]
       .some(node => node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
     let moved = false;
     for (const area of areas) {
-      const bottom = area.scrollHeight - area.clientHeight;
+      const bottom = area.scrollHeight - area.clientHeight, top = area.scrollTop;
       // Don't chase Gemini's animated loading footer. Scrolling into it
       // on every frame can start the same last page over and over.
-      if (!chat && busy && bottom - area.scrollTop <= 48) continue;
-      if (area.scrollTop < bottom - 1) {
+      if (!chat && busy && bottom - top <= 48) continue;
+      if (top < bottom - 1) {
         // Overlap successive windows even if the site recycles the link nodes.
-        area.scrollTo({top: Math.min(bottom, area.scrollTop + Math.max(1, area.clientHeight * 0.8)), behavior: "instant"});
-        moved = true;
+        area.scrollTo({top: Math.min(bottom, top + Math.max(1, area.clientHeight * 0.8)), behavior: "instant"});
+        // A blocked scroll must not keep a Gemini lookup alive.
+        if (!wanted || area.scrollTop > top) moved = true;
       }
     }
-    if (wanted) return {moved, busy, count:items.size};
+    if (wanted) {
+      // After a virtualized Gemini list reaches its end the first links
+      // may no longer be mounted. The caller allows one wrap per lookup.
+      if (rewind && !busy && !moved && [...areas].some(el => el.scrollTop > 0)) {
+        for (const el of areas) {
+          const top = el.scrollTop;
+          el.scrollTo({top:0,behavior:"instant"});
+          if (el.scrollTop < top) moved = true;
+        }
+        return {moved,rewound:true,busy,count:items.size};
+      }
+      return {moved, busy, count:items.size};
+    }
     const state = items.size + ":" + [...areas].map(el => el.scrollHeight).join(",");
     const still = !moved && !busy && state === previous;
     quiet = still && !background ? quiet + 1 : 0;
     hiddenQuiet = still && background ? hiddenQuiet + 1 : 0;
-    // Some sidebars show no spinner while fetching the next page. Once
-    // per scan (per new Doubao page or visibility change), leave the
-    // bottom and cross the threshold a second time.
+    // Some sidebars show no spinner while fetching the next page. Cross
+    // the bottom threshold again after new links or a visibility change.
     const recheck = !!mode && !rechecked && (quiet >= 7 || hiddenQuiet >= 7 || resumed && still) &&
       hasSidebar && (areas.size > 0 || items.size >= 8);
     if (job && mode !== "safari" && !await chrome.runtime.sendMessage({type:"capsule-sidebar", job, count:items.size,
@@ -807,7 +824,7 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
       hiddenQuiet = quiet = 0;
       for (const el of areas) el.scrollTo({top:Math.max(0,el.scrollTop-el.clientHeight),behavior:"instant"});
     }
-    if (background && job && hasSidebar && hiddenQuiet >= 4 && !triedRecent &&
+    if (doubao && background && job && hasSidebar && hiddenQuiet >= 4 && !triedRecent &&
         (rechecked || !areas.size && items.size < 8) && globalThis.capsuleDoubaoRecent) {
       triedRecent = true;
       const result = await globalThis.capsuleDoubaoRecent(items,start,job,diagnostic,limit);
@@ -815,8 +832,9 @@ export async function listChats(job, expected, openSidebar = false, wanted, mode
     }
     // The first effective request after resuming may only start on the
     // second crossing. Give that request its own loading window.
-    const required = !hasSidebar || doubao && rechecked ? 12 : 7;
-    if (quiet >= required && (!doubao || !document.hidden)) return report(hasSidebar ? "settled" : "sidebar");
+    const required = !hasSidebar || rechecked ? 12 : 7;
+    if (ambiguousAccount()) return {error:"page"};
+    if (quiet >= required && !document.hidden) return report(hasSidebar ? "settled" : "sidebar");
     previous = state;
     await new Promise(resolve => setTimeout(resolve, 400));
   }

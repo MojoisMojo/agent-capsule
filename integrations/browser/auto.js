@@ -86,8 +86,8 @@ async function visit(run, url, read, fromSidebar = false) {
       if (run.stop || run.tab !== id) return;
       if (!followed) await chrome.tabs.update(id,{url});
       if (!run.stop && run.tab === id) return read(id,clock);
-    },() => !run.stop && run.tab === id, count => {
-      if (run.tab === id) run.progressTick?.(count,"links");
+    },() => !run.stop && run.tab === id, advances => {
+      if (run.tab === id) run.progressTick?.(advances,"seek");
     });
   }
   const followed = reuse && await guarded(id, followChatLink, [url]).catch(() => false);
@@ -123,10 +123,10 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg.type === "capsule-sidebar") {
     field("found").textContent = run.found + msg.count;
     run.log?.sample(msg.sample,msg.count);
-    if (run.scanningDoubao && msg.sample?.background) {
-      state(t("Keep the Doubao work window visible to load older chats.",
-        "请让豆包工作窗口保持可见，以便加载更早的会话。"));
-    } else if (run.diagnose || run.scanningDoubao) state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
+    if (msg.sample?.background) {
+      state(t("Keep the work window visible to load older chats.",
+        "请让工作窗口保持可见，以便加载更早的会话。"));
+    } else state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
   }
   if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
   respond(!run.stop && run.tab === run.reading);
@@ -233,12 +233,13 @@ async function discover(run, service, refresh) {
           (!run.opened || service.id === "gemini" && Date.now() - run.opened > 3000);
         if (open) run.opened = Date.now();
         const visible = await guarded(id, listChats, [null, null, open, null, mode]).catch(() => null);
-        if (visible?.error === "rateLimited") return visible;
+        if (visible?.error) return visible;
         if (visible?.site === service.site) run.log.sample(visible.sample,visible.count);
         if (visible?.site === service.site && visible.count) {
           run.scanningDoubao = service.id === "doubao-web";
           if (run.scanningDoubao) await inject(id,installDoubaoSidebar);
-          state(t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name);
+          run.loading = t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name;
+          state(run.loading);
           return guarded(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, ""),false,null,mode]);
         }
       }
@@ -332,6 +333,13 @@ function skipped(run, service, error) {
     login:t("Sign in to Doubao and retry", "请登录豆包后重试"),
     denied:t("Check Doubao access or verification before retrying", "请检查豆包的访问权限或验证提示后重试"),
     noRows:t("Doubao returned an empty message list", "豆包返回的消息列表为空"),
+    timeout:t("The message request timed out", "请求消息超时"),
+    fetch:t("The message request failed", "消息请求失败"),
+    stream:t("The response was interrupted", "读取消息时连接中断"),
+    aborted:t("The message request was cancelled", "消息请求被取消"),
+    temporary:t("The service is temporarily unavailable", "服务暂时不可用"),
+    encoding:t("Invalid text encoding in the response", "消息响应的文本编码异常"),
+    json:t("Unexpected response format", "消息响应格式异常"),
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
     changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
     size:t("Chat exceeds the size limit", "会话过大，超过读取上限"),
@@ -663,7 +671,7 @@ async function* collect(run, service) {
   if (result.reason !== "settled") {
     const why = result.reason === "stalled" && result.background ?
       t("The work window is in the background. Keep it visible when retrying",
-        "工作窗口在后台，侧栏可能未加载完整。重试时请让豆包工作窗口保持可见") :
+        "工作窗口在后台，侧栏可能未加载完整。重试时请让工作窗口保持可见") :
       result.reason === "stalled" ?
       t("No new sidebar links for 30 seconds", "侧栏 30 秒没有加载出新会话") :
       result.reason === "limit" ? t("Sidebar scan limit reached", "已达到侧栏扫描上限") :
@@ -695,8 +703,8 @@ async function* collect(run, service) {
       render(run);
       continue;
     }
-    // Doubao can try three first-page types, each with a 12 s deadline.
-    const idleMs = service.id === "doubao-web" ? 45000 : 20000;
+    // Three 12 s type probes, one 18 s transport retry and their backoffs.
+    const idleMs = service.id === "doubao-web" ? 65000 : 20000;
     const read = () => pacedRead(service.id, pace, run.controller.signal,
       until => state(service.name + t(" · Next chat after ", " · 下一条读取时间 ") + new Date(until).toLocaleTimeString()),
       () => { state(run.loading); return pageTask(run,refresh => readOne(run,item,refresh),idleMs); });
@@ -739,7 +747,8 @@ async function* collect(run, service) {
     if (!size || size > 60 * 1024 ** 2 || (run.direct && incomplete)) {
       const reason = incomplete ? data.coverage.reason : size ? "size" : data?.error;
       const blocked = data?.issue === "login" || data?.issue === "denied";
-      skipped(run, service, blocked ? data.issue : data?.issue === "empty" ? "noRows" : reason);
+      const issue = service.id === "doubao-web" && ["timeout","fetch","stream","aborted","temporary","encoding","json"].includes(data?.issue);
+      skipped(run, service, blocked || issue ? data.issue : data?.issue === "empty" ? "noRows" : reason);
       entry.failed++;
       if (reason === "loading") entry.timeouts = (entry.timeouts || 0) + 1;
       if (reason === "gap" || reason === "layout") entry[reason] = (entry[reason] || 0) + 1;
