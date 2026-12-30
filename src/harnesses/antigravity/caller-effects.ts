@@ -1,6 +1,6 @@
 // The SDK supplies Cwd. The CLI's foreground command runs in the session's
 // indexed workspace. A terminal handle or a daemon does not identify this process.
-import {shellEffects,type CallerCommandContext,type CallerEffect} from '../../caller-tools.ts';
+import {shellEffects,type CallerCommandContext,type CallerEffect} from '../../sessions/caller/tools.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 
 const readTools=new Set(['read_file','view_file','grep_search','find_by_name','list_dir','ask_question']);

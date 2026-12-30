@@ -1,8 +1,8 @@
 import type {ToolDialect} from './tool-catalog.ts';
 import type {SourceStamp} from '../session-io.ts';
-import type {CallerCapture} from '../caller-checkpoint.ts';
-import type {ConversionOptions} from '../dialect-stream.ts';
-import type {CaptureSpool} from '../session-spool.ts';
+import type {CallerCapture} from '../sessions/caller/checkpoint.ts';
+import type {ConversionOptions} from '../migration/conversion/dialect.ts';
+import type {CaptureSpool} from '../sessions/spool.ts';
 import type {DiscoveredSession} from '../session-discovery.ts';
 import type {RecordValue} from '../types.ts';
 import type {Harness,ReceiverHarness} from './catalog.ts';
@@ -53,6 +53,14 @@ export interface SessionRecord {
 }
 export interface IndexedSession {session:string;record:SessionRecord;modified:number}
 
+export type SessionFiles=(home:string,includeSkipped:boolean,context?:{
+  env:NodeJS.ProcessEnv;
+  userHome:string;
+  workspace:string;
+  explicit?:boolean;
+  historyError?:(error:unknown)=>void;
+})=>Iterable<string|IndexedSession>;
+
 export interface ParseInput {
   record?:SessionRecord;
   checkpoint?:NativePrefix;
@@ -81,7 +89,7 @@ export interface HarnessAdapter<H extends Harness=Harness> extends NativeAdmissi
   id:H;
   dialect:ToolDialect;
   visibleMessages(rows:Iterable<RecordValue>):Iterable<RecordValue>;
-  files(home:string,includeSkipped:boolean,context?:{env:NodeJS.ProcessEnv;userHome:string;workspace:string;explicit?:boolean;historyError?:(error:unknown)=>void}):Iterable<string|IndexedSession>;
+  files:SessionFiles;
   discover(session:string,workspace:string|undefined,roots:Set<string>,includeSkipped:boolean,indexed?:IndexedSession):Promise<DiscoveredSession|undefined>;
   assertRecord?(session:string,record:SessionRecord):void;
   parse(input:ParseInput):CaptureSpool;

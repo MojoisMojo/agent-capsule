@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test';
-import {commandHelp} from '../src/cli-help.ts';
+import {commandHelp} from '../src/cli/help.ts';
 import {codexId} from '../src/codex-rollout.ts';
 import {Store} from '../src/store.ts';
 import {restoreCollection} from '../src/desktop-restore.ts';

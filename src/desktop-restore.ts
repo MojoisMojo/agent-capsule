@@ -1,4 +1,4 @@
-import {publishDirectory} from './host-fs.ts';
+import {publishDirectory} from './platform/fs.ts';
 import {receiveT3} from './harnesses/t3code/receiver.ts';
 import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessHome} from './harnesses/catalog.ts';
@@ -12,20 +12,20 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {withStoreActivity} from './store-activity.ts';
 import {validateDistributionGraph} from './distribution.ts';
 import {capsuleHome,restoreDestination} from './capsule-paths.ts';
-import {resumeTarget} from './restore-receipt.ts';
+import {resumeTarget} from './migration/restore/receipt.ts';
 import {roamTarget} from './harnesses/pi-roam/target.ts';
 import {acknowledgement,enqueue,inbox} from '../integrations/pi-roam/inbox.ts';
 import {rowsFromFile} from './session-io.ts';
-import {assertGitDestination} from './git-state.ts';
+import {assertGitDestination} from './workspace/git-state.ts';
 import {load,type LoadOptions} from './image.ts';
 import {inside} from './paths.ts';
 import type {Store} from './store.ts';
 import type {CollectionMember,Harness} from './types.ts';
 import {canonicalDirectory,worktreeRoots} from './worktree-roots.ts';
 import {windowsCodex,codexResumeArgs} from './host-locations.ts';
-import {indexCodexSession} from './codex-index.ts';
+import {indexCodexSession} from './harnesses/codex/indexing.ts';
 import {registerRestoredHistory} from './restore-history.ts';
-import {assertReceivingProject,captureReceivingProject,receivingProject} from './receiving-project.ts';
+import {assertReceivingProject,captureReceivingProject,receivingProject} from './workspace/receiving-project.ts';
 
 // Copy on the receiver filesystem, then link without replacing any existing file.
 // A failed or interrupted copy never appears in the receiver's session listing.

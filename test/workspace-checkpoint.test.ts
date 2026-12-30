@@ -93,7 +93,7 @@ test('a previous v1 allocation sample survives a verified full scan until the re
   const f = fixture();
   const original = f.save();
   const image = f.store.image(original.image);
-  const policy = f.store.json<import('../src/policy.ts').PolicyManifest>(image.policy!);
+  const policy = f.store.json<import('../src/workspace/policy.ts').PolicyManifest>(image.policy!);
   const file = policy.entries.find(entry => entry.path === 'main.txt')!;
   file.physicalBytes += 4096;
   const historical = f.store.putJson({...image, policy: f.store.putJson(policy)});
@@ -291,7 +291,7 @@ test('a changed ignored file, invalid stamp sidecar and changed Git selection fa
 });
 
 test('a stat sidecar reader bounds regular files and declines pipes without waiting for a writer',async()=>{
-  const {readFileStamps}=await import('../src/workspace-delta.ts');
+  const {readFileStamps}=await import('../src/workspace/delta.ts');
   const f=fixture(),file=join(f.root,'stamps'),pipe=join(f.root,'pipe');
   writeFileSync(file,Buffer.alloc(7*8,123));
   expect(readFileStamps(file,1)).toEqual(Buffer.alloc(7*8,123));
@@ -302,7 +302,7 @@ test('a stat sidecar reader bounds regular files and declines pipes without wait
 });
 
 test('equal stat tuples at the original capture tick still require a payload read during tree repair',async()=>{
-  const {WorkspaceFileStamps}=await import('../src/workspace-delta.ts');
+  const {WorkspaceFileStamps}=await import('../src/workspace/delta.ts');
   const {lstatSync}=await import('node:fs');
   const f=fixture(),state=lstatSync(f.text,{bigint:true});
   const stamps=new WorkspaceFileStamps();

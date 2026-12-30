@@ -2,7 +2,7 @@ import {expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {convertSessionRows} from '../src/convert-stream.ts';
+import {convertSessionRows} from '../src/migration/conversion/stream.ts';
 import {codexRecord} from '../src/codex-rollout.ts';
 import {load,save} from '../src/image.ts';
 import {Store} from '../src/store.ts';

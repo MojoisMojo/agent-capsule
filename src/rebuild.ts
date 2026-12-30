@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { runSandboxed } from './sandbox.ts';
 import { checkWindowsRebuild, runWindowsRebuild } from './windows-rebuild.ts';
 import { inside } from './paths.ts';
-import { fingerprintFile, policyFile, validatePolicyManifest, verifyReference, type Fingerprint, type PolicyManifest, type RebuildContract } from './policy.ts';
+import { fingerprintFile, policyFile, validatePolicyManifest, verifyReference, type Fingerprint, type PolicyManifest, type RebuildContract } from './workspace/policy.ts';
 
 export interface RebuildOptions {
   sandbox: boolean;

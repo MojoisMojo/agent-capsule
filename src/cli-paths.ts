@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {dirname,win32} from 'node:path';
 import {windowsCodex,codexResumeArgs,executable} from './host-locations.ts';
 import {powerShellCommand,powerShellLiteral,quoteShellWord} from './platform/shell.ts';
-import {resumeTarget,type RestoredSession} from './restore-receipt.ts';
+import {resumeTarget,type RestoredSession} from './migration/restore/receipt.ts';
 
 export function shellWord(value: string): string {
   return quoteShellWord(value);

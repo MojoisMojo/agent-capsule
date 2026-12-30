@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
-import {codexShellScript,codexShellResults} from '../src/codex-shell-trace.ts';
-import {rewriteToolMessages} from '../src/dialect-stream.ts';
+import {codexShellScript,codexShellResults} from '../src/harnesses/codex/shell-trace.ts';
+import {rewriteToolMessages} from '../src/migration/conversion/dialect.ts';
 import type {RecordValue} from '../src/types.ts';
 
 const one="tools.exec_command({cmd:'printf hello', workdir:'src', max_output_tokens:300})";

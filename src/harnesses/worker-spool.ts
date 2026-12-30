@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import type {CaptureSpool} from '../session-spool.ts';
+import type {CaptureSpool} from '../sessions/spool.ts';
 
 export function captureWorkerSpool(harness:'pi'|'dsh',session:string,directory:string,leafId?:string,runtime?:string):CaptureSpool {
   // A checkout override uses the upstream TypeScript module resolver for debugging.

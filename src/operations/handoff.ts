@@ -1,7 +1,7 @@
 import {restoreDestination} from '../capsule-paths.ts';
 import {desktopRestore,type DesktopOptions} from '../desktop-restore.ts';
 import {load,save,type SaveOptions} from '../image.ts';
-import {planReceivingProject} from '../receiving-project.ts';
+import {planReceivingProject} from '../workspace/receiving-project.ts';
 import {handoffSSH,type SSHOptions} from '../ssh.ts';
 import {withStoreActivity} from '../store-activity.ts';
 import type {Store} from '../store.ts';

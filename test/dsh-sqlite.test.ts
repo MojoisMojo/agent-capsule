@@ -1,4 +1,5 @@
 import {readHistory} from '../src/history/read.ts';
+import {nativeFileReaders} from '../src/history/native-files.ts';
 import {afterEach,expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
@@ -63,6 +64,32 @@ function fixture(){
   const cli=(...args:string[])=>run(...args,'--dir',project,'--harness','dsh');
   return {db,root,project,database,session,add,turn,discover,cli,run};
 }
+
+test('DSH enumerates SQLite before remaining logs and only scans no-cwd buckets with a History error handler',()=>{
+  const f=fixture(),home=join(f.root,'home'),dsh=join(home,'.dsh');
+  const context={env:{HOME:home},userHome:home,workspace:f.project};
+  f.session(1,'indexed');
+  const log=(bucket:string,id:string)=>{
+    const dir=join(dsh,'sessions',bucket,id);
+    mkdirSync(dir,{recursive:true});
+    const path=join(dir,'session.v4.jsonl');
+    writeFileSync(path,'');
+    return path;
+  };
+  log('--project--','indexed');
+  const legacy=log('--project--','legacy'),unscoped=log('_no-cwd','unscoped');
+  const indexed=expect.objectContaining({session:f.database,record:expect.objectContaining({id:'indexed'})});
+  expect([...nativeFileReaders.dsh(dsh,true,context)]).toEqual([indexed,legacy]);
+  const errors:unknown[]=[];
+  const history={...context,historyError:(error:unknown)=>errors.push(error)};
+  const [first,...rest]=nativeFileReaders.dsh(dsh,true,history);
+  expect(first).toEqual(indexed);
+  expect(rest.sort()).toEqual([legacy,unscoped].sort());
+  expect(errors).toHaveLength(0);
+  f.db.exec('PRAGMA user_version=99');
+  expect([...nativeFileReaders.dsh(dsh,true,history)]).toContain(unscoped);
+  expect(errors).toHaveLength(1);
+});
 
 test('DSH migration lists one current session and restores both turns from an offline export',()=>{
   const f=fixture(),id='migrated';

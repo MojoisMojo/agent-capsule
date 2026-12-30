@@ -2,7 +2,7 @@
 // run_command describes an invocation, not the end of the user's turn.
 import {closeSync,ftruncateSync,openSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
-import {CallerTurn,callerTranscriptBytes,type CallerCapture} from '../../caller-checkpoint.ts';
+import {CallerTurn,callerTranscriptBytes,type CallerCapture} from '../../sessions/caller/checkpoint.ts';
 import {assertStamp,fileBuffers,jsonLines,stamp,writeAll} from '../../session-io.ts';
 import {humanPreview} from '../../desktop-text.ts';
 import type {NativeCaller} from '../types.ts';

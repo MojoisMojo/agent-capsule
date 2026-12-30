@@ -11,10 +11,14 @@
 | 腾讯 WorkBuddy | `cap recall --local --harness workbuddy` | 按账号读取本机任务索引关联的 JSONL，包括未选项目时在首页发起的对话。跳过标记为已删除、归档或非本机的任务 |
 | 千问办公 | `cap recall --local --harness qwenwork` | 本机分区中的 SQLite。找不到分区库时，读旧版项目 JSONL |
 | 百度搭子个人版 | `cap recall --local --harness dumate` | 读取桌面端账号分区中的主会话和可见文本，排除已删除、已归档的记录及内部摘要 |
+| Qoder 桌面 | `cap recall --local --harness qoder` | 只读本机普通任务中已完成的可见问答和原始时间 |
+| Qoder CLI | `cap recall --local --harness qodercli` | 只读本机会话日志中的提问、最终答复和原始时间 |
 | 豆包 | `cap recall import chat.json --harness doubao` | 按文件结构识别豆包工作的消息页或豆包 CLI 的问答。也可单独导入一个主助手的 `trajectory.jsonl`，轨迹没有可靠日期 |
 | 百度搭子企业版 | `cap recall import events.json --harness dumate` | 一个会话的主线程消息事件。只有服务器处理时间时保留为无日期 |
 
 用 `cap recall --local --harness codex,workbuddy,qwenwork` 可以混选编程和办公客户端。豆包和百度搭子企业版通过文件导入。
+
+`qoder` 和 `qodercli` 分别选择桌面端和 CLI，国际版和 CN 版使用相同的命令，自动跳过本机未找到的来源。一起采集可用来源时，运行 `cap recall --local --harness qoder,qodercli --json`，把回执中的 `directory` 交给 Recap。Qoder 来源需显式选择，不加入默认扫描、`all`、SSH 或 `.hcapsule` 导出；快照未加密，不能用于恢复或继续原生会话。
 
 ## 本机数据库
 

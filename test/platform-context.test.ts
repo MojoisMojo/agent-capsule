@@ -4,7 +4,7 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {convertSessionRows} from '../src/convert-stream.ts';
+import {convertSessionRows} from '../src/migration/conversion/stream.ts';
 import {load,save} from '../src/image.ts';
 import {MIGRATION_STATE_TYPE} from '../src/migration-state.ts';
 import {rowsFromFile,writeJsonRows} from '../src/session-io.ts';

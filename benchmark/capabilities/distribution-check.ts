@@ -1,4 +1,5 @@
 import {historicalDigests} from './historical-digests.ts';
+import {registrySources} from '../source-files.ts';
 import {execFileSync} from 'node:child_process';
 // Acceptance checks for the current network and native distribution evidence.
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ const expectedProfile={
   platforms:['darwin-x64','linux-x64'],harnesses:harnessNames,transports,routes:12,continuation:'scripted-http-native-write',
   registryFileBytes:64*mib,initialRounds:128,appendedRounds:2,
 };
-const registryFiles=[
+const historicalRegistryFiles=[
   'src/registry.ts','src/registry-server.ts','src/registry-wire.ts','src/distribution.ts','src/json-admission.ts','src/store.ts','src/image.ts',
   'src/tree.ts','src/file-stream.ts','src/cdc.ts','src/session-io.ts','src/cli.ts',
   'benchmark/probes/registry.ts','benchmark/probes/registry-case.ts','test/registry.test.ts',
@@ -89,7 +90,7 @@ function registryEvidence(report:any,root:string,revision?:string) {
   assert.equal(report.llmCalls,0);assert.equal(report.sandbox.name,'srt');
   assert.equal(report.sandbox.version,'0.0.83');assert.equal(report.sandbox.network,'loopback');
   digest(report.sandbox.policySha256,'Registry sandbox');
-  verifyFiles(root,report.sourceHashes,registryFiles,revision);
+  verifyFiles(root,report.sourceHashes,revision?historicalRegistryFiles:registrySources,revision);
   integer(report.testSummary.passed,'Registry tests',5);assert.equal(report.testSummary.failed,0);
   integer(report.testSummary.expectCalls,'Registry assertions',21);digest(report.testSummary.policySha256,'Registry test sandbox');
   const e=report.efficiency;

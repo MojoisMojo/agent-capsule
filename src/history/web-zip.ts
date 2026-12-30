@@ -1,34 +1,41 @@
 import {crc32} from 'node:zlib';
 import {openPromise,fromBufferPromise,type Entry,type ZipFile} from 'yauzl';
 import {readTakeoutHTML} from './takeout.ts';
-import {chatFile,readWebJSON,type WebClient} from './web.ts';
+import {chatFile,deepseekFile,maxSplitFiles,readWebJSON} from './web.ts';
+import type {WebFileClient} from './clients.ts';
 import type {Session} from './read.ts';
 
 const invalid=()=>new Error('Invalid, encrypted, oversized or incomplete web ZIP. No changes imported.');
-const missing=()=>new Error('No matching chats. Choose a ChatGPT export ZIP or Google Takeout with My Activity → Gemini Apps.');
-type Part={entry:Entry;client:WebClient;html:boolean};
+const missing=()=>new Error('No matching chats. Choose a DeepSeek ZIP with chat_sessions/ or conversations.json, a ChatGPT conversations.json ZIP, or Google Takeout with My Activity → Gemini Apps.');
+type Part={entry:Entry;client:'conversations'|'gemini'|'deepseek';html:boolean};
 
 function part(entry:Entry):Part|undefined{
   const names=entry.fileName.split('/');
   if(names.includes('__MACOSX'))return;
   const file=names.pop()!;
-  if(chatFile.test(file))return {entry,client:'chatgpt',html:false};
+  if(names.includes('chat_sessions')){
+    if(deepseekFile(names.at(-1),file))return {entry,client:'deepseek',html:false};
+    return;
+  }
+  if(chatFile.test(file))return {entry,client:'conversations',html:false};
   if(!/^(?:MyActivity|我的活动)\.(?:json|html)$/i.test(file))return;
   // Many Google products have a file with this name. Never open their cards.
   if(names.length && !/^(?:Gemini(?: Apps| 应用| 应用活动)?|Bard|My Activity|我的活动)$/i.test(names.at(-1)!))return;
   return {entry,client:'gemini',html:/\.html$/i.test(file)};
 }
 
-async function select(zip:ZipFile,expected:WebClient|undefined,limit:number){
-  if(zip.entryCount>100000)throw invalid();
+async function select(zip:ZipFile,expected:WebFileClient|undefined,limit:number){
+  if(zip.entryCount>maxSplitFiles)throw invalid();
   const parts:Part[]=[];
-  let total=0;
+  let total=0,batches=0;
   for await(const entry of zip.eachEntry()){
     const item=part(entry);
-    if(!item || expected && item.client!==expected)continue;
+    if(!item)continue;
+    if(expected && (item.client==='conversations'?expected==='gemini':item.client!==expected))continue;
     const kind=(entry.externalFileAttributes>>>16)&0xf000;
     total+=entry.uncompressedSize;
-    if((kind && kind!==0x8000) || entry.isEncrypted() || parts.length>=1024 ||
+    if(item.client!=='deepseek' && ++batches>1024)throw invalid();
+    if((kind && kind!==0x8000) || entry.isEncrypted() ||
        total>limit || item.html && entry.uncompressedSize>512*1024**2)throw invalid();
     parts.push(item);
   }
@@ -53,7 +60,7 @@ async function* checked(zip:ZipFile,entry:Entry){
   if(bytes!==entry.uncompressedSize || crc!==entry.crc32)throw invalid();
 }
 
-export async function readWebZip(path:string|Buffer,add:(source:string,result:Session)=>void,expected?:WebClient){
+export async function readWebZip(path:string|Buffer,add:(source:string,result:Session)=>void,expected?:WebFileClient){
   const disk=typeof path==='string';
   const zip=await (disk?openPromise(path,{autoClose:false}):fromBufferPromise(path,{autoClose:false}))
     .catch(()=>{throw invalid();});
@@ -66,11 +73,13 @@ export async function readWebZip(path:string|Buffer,add:(source:string,result:Se
         ignored+=await readTakeoutHTML(input,session=>add('import:gemini',session));
         recognized++;
       }else{
-        const result=await readWebJSON(input,add,client);
+        const result=await readWebJSON(input,add,expected??client);
         recognized+=result.recognized;
         ignored+=result.ignored;
       }
     }
+    if(!recognized && parts.some(part=>part.client==='deepseek'))
+      throw new Error('Unrecognized DeepSeek chat_sessions format. Expected a conversation with message fragments. No changes imported.');
     if(!recognized)throw missing();
     return ignored;
   }finally{zip.close();}

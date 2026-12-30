@@ -147,7 +147,7 @@ test('Codex inspect counts authored rollout events when the environment also pro
 });
 
 test('DSH reserves surface position zero for its own prompt when restoring teaching-only history',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const messages=[{role:'user',content:'Use the agreed terminology.'},{role:'assistant',content:'Acknowledged.'}];
   const rows=[...convertSessionRows({},messages,{},'dsh','/project','session',[],{sourceHarness:'pi'})];
   const surface=rows.filter(row=>row.surfaceOp==='append');

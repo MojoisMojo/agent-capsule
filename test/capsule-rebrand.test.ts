@@ -10,7 +10,7 @@ import { capsuleHome, storeDirectory, storePath } from '../src/capsule-paths.ts'
 import { legacyTemplate } from '../scripts/legacy-template.ts';
 import { captureExternalServices, preflightExternal } from '../src/external-services.ts';
 import { saveCapture } from '../src/image.ts';
-import { loadPolicy } from '../src/policy.ts';
+import { loadPolicy } from '../src/workspace/policy.ts';
 import { contentLength } from '../src/registry-wire.ts';
 import { serveRegistry } from '../src/registry-server.ts';
 import { auditShare } from '../src/share-audit.ts';

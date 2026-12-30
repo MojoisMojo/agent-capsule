@@ -2,7 +2,7 @@ import {expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {assertHostName,physicalBytes,publishDirectory} from '../src/host-fs.ts';
+import {assertHostName,physicalBytes,publishDirectory} from '../src/platform/fs.ts';
 
 test('directory publication preserves an existing empty destination and the staged files',()=>{
   const root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'publish-'));

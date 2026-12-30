@@ -1,5 +1,5 @@
 // Worktree association, race checks and ordering are shared by all adapters.
-import {savedBoundary} from './save-boundary.ts';
+import {savedBoundary} from './migration/capture/boundary.ts';
 import {existsSync,realpathSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';

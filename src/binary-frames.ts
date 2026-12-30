@@ -1,7 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {closeSync, lstatSync, mkdirSync, openSync, unlinkSync} from 'node:fs';
 import {join} from 'node:path';
-import {readFileChunks} from './file-stream.ts';
+import {readFileChunks} from './workspace/file-stream.ts';
 import {writeAll} from './session-io.ts';
 import {assertHash} from './object-format.ts';
 import type {Store} from './store.ts';

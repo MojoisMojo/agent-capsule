@@ -4,7 +4,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,r
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {dshImportWriterPath,dshLiveProfiles,dshReceiptPath,importReceipt,selectDshProfile,submitDshImport,watchDshImports,type DshProfile} from '../src/dsh-inbox.ts';
-import {doctorText} from '../src/cli-render.ts';
+import {doctorText} from '../src/cli/render.ts';
 import {version} from '../package.json' with {type:'json'};
 import {dshIntegration} from '../src/harnesses/dsh/integration.ts';
 

@@ -13,7 +13,7 @@ const ambient = new Set([
 
 // Recognize whole, line-delimited packets, including a reminder appended to
 // genuine input. Preserve quoted examples, fenced code and unclosed packets.
-function* segments(text:string,role:'input'|'assistant'='input'):Generator<{kind:'ui'|'text';text:string}> {
+function* segments(text:string,role:'input'|'assistant'='input',additionalAmbient?:ReadonlySet<string>):Generator<{kind:'ui'|'text';text:string}> {
   if(role==='input' && /^# AGENTS\.md instructions for [^\r\n]+$/u.test(text.trim())){
     yield {kind:'ui',text};
     return;
@@ -23,7 +23,7 @@ function* segments(text:string,role:'input'|'assistant'='input'):Generator<{kind
   const lineEnd=/[ \t]*(?:\r?\n|$)/y;
   const nextPacket=/ {0,3}<(permissions instructions|[\w.-]+)(?=[\s>])/y;
   const reserved=(name:string)=>name.startsWith('external_codex_apps_') || (role==='assistant'
-    ? name==='oai-mem-citation' : ambient.has(name)||name==='send_user_message_question_reply');
+    ? name==='oai-mem-citation' : ambient.has(name)||additionalAmbient?.has(name)||name==='send_user_message_question_reply');
   let at=0,fence='';
   for(let match; (match=starts.exec(text));){
     if(match.index!==at && match.index>0 && text[match.index-1]==='>')continue;
@@ -56,12 +56,12 @@ function* segments(text:string,role:'input'|'assistant'='input'):Generator<{kind
   }
   if(at<text.length)yield {kind:'text',text:text.slice(at)};
 }
-function* humanTextParts(value:unknown,preserveSpacing=false):Generator<string> {
+function* humanTextParts(value:unknown,preserveSpacing=false,additionalAmbient?:ReadonlySet<string>):Generator<string> {
   for(const part of Array.isArray(value)?value:[value]){
     const text=typeof part==='string'?part:
       part && ['text','input_text'].includes(part.type)?part.text:undefined;
     if(typeof text==='string'){
-      const spoken=[...segments(text)].filter(piece=>piece.kind==='text').map(piece=>piece.text).join('');
+      const spoken=[...segments(text,'input',additionalAmbient)].filter(piece=>piece.kind==='text').map(piece=>piece.text).join('');
       if(spoken.trim())yield preserveSpacing && spoken===text?text:spoken.trim();
     }
   }
@@ -110,8 +110,8 @@ export function humanPreview(value:unknown):string {
 
 // Save all submitted text blocks without turning tool payloads or host context
 // into a prompt. Display previews can be truncated and are never a save source.
-export function submittedText(value:unknown):string {
-  return [...humanTextParts(value,true)].join('\n');
+export function submittedText(value:unknown,additionalAmbient?:ReadonlySet<string>):string {
+  return [...humanTextParts(value,true,additionalAmbient)].join('\n');
 }
 
 // Use original human input when writing native transcript events.

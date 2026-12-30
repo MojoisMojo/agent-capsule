@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { runSandboxed } from '../src/sandbox.ts';
 import { rebuildFromRecovery } from '../src/rebuild.ts';
 import { Store } from '../src/store.ts';
-import type { PolicyManifest } from '../src/policy.ts';
+import type { PolicyManifest } from '../src/workspace/policy.ts';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const runner = fileURLToPath(new URL('./runtime-runner.ts', import.meta.url));

@@ -1,5 +1,5 @@
 import {displayText,table,theme,type Display} from './cli-ui.ts';
-import {byteSize} from './cli-progress.ts';
+import {byteSize} from './cli/progress.ts';
 import {readdirSync, statSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import type {Store} from './store.ts';

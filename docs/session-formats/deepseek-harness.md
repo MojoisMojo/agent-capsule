@@ -42,11 +42,11 @@ For an open follow-up, trim the private snapshot at the last matched `turn/end` 
 
 An imported turn encloses numbered steps. `assistant/message` can declare several calls. Each `tool/call` and `tool/result` must refer to the same pending ID. End the step when the pending set drains, then end the turn. A new user message cannot interrupt a pending call. Native admission and DeepSeek request encoding check different invariants.
 
-The pinned encoder queues changes to the historical system prompt. At `flushSystemUpdates`, the last emitted wire role must be `user` (also used for tool results). A foreign prompt revision between two assistant messages violates this condition when the next assistant flushes updates. Capsule reserves the head system slot for DSH and archives subsequent foreign revisions. The receiving model/provider comes from the receiving environment. [Encoder at line 87](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-deepseek/src/serialize.ts#L87) · [Admission](../../src/dsh-admission.ts)
+The pinned encoder queues changes to the historical system prompt. At `flushSystemUpdates`, the last emitted wire role must be `user` (also used for tool results). A foreign prompt revision between two assistant messages violates this condition when the next assistant flushes updates. Capsule reserves the head system slot for DSH and archives subsequent foreign revisions. The receiving model/provider comes from the receiving environment. [Encoder at line 87](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-deepseek/src/serialize.ts#L87) · [Admission](../../src/harnesses/dsh/admission.ts)
 
 ## 4. Ambient context and human input
 
-`user/message` can contain host material. Teaching exports distinguish `source.kind === 'user'` from other contributors after replaying the surface edits. A digest matching both authors is ambiguous. Foreign Desktop packets use the shared [ambient catalog](README.md#ambient-catalog). Pure UI rows disappear from projected chat, while native events remain available. Display titles derive from human text. [Authored projection](../../src/dsh-authored-view.ts)
+`user/message` can contain host material. Teaching exports distinguish `source.kind === 'user'` from other contributors after replaying the surface edits. A digest matching both authors is ambiguous. Foreign Desktop packets use the shared [ambient catalog](README.md#ambient-catalog). Pure UI rows disappear from projected chat, while native events remain available. Display titles derive from human text. [Authored projection](../../src/harnesses/dsh/authored-view.ts)
 
 ## 5. Tool calls and results
 

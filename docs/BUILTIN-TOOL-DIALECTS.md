@@ -1,6 +1,6 @@
 # Built-in Tool Dialect Translation
 
-When a session moves from one harness to another, Capsule rewrites historical tool calls and results into the receiving client’s native tool vocabulary while preserving the original, unmodified source records inside the capsule archive. Everything runs deterministically on local files—zero model calls and zero historical tool re-execution ([translator](../src/tool-dialects.ts) · [streaming converter](../src/dialect-stream.ts)).
+When a session moves from one harness to another, Capsule rewrites historical tool calls and results into the receiving client’s native tool vocabulary while preserving the original, unmodified source records inside the capsule archive. Everything runs deterministically on local files—zero model calls and zero historical tool re-execution ([translator](../src/tool-dialects.ts) · [streaming converter](../src/migration/conversion/dialect.ts)).
 
 Pinned reference versions in this specification:
 - **Pi `1.5.2`** (`90ed3e3b14b58c48193a467e4d5af035570ce56d`)
@@ -38,7 +38,7 @@ Booting DSH’s upstream `collectToolCatalog()` yields 77 tool declarations acro
 | **Stateful folding** | Folds sequential state snapshots and turn resets in order into a single current-state projection. | The latest effective `Todo` list and item statuses. |
 | **Host-specific history** | Preserves a readable completed call/result record when the target lacks an equivalent host service. | Clear historical context plus suggested target-native primitives. |
 
-Both the single-call mapper (`BuiltinCallMapping`) and streaming coordinator (`dialect-stream.ts`) run synchronously in one pass, pairing call IDs with streamed results from disk spools and correcting `isError` semantics across harnesses ([implementation](../src/tool-dialects.ts) · [tests](../test/tool-dialects.test.ts)).
+Both the single-call mapper (`BuiltinCallMapping`) and streaming coordinator (`src/migration/conversion/dialect.ts`) run synchronously in one pass, pairing call IDs with streamed results from disk spools and correcting `isError` semantics across harnesses ([implementation](../src/tool-dialects.ts) · [tests](../test/tool-dialects.test.ts)).
 
 ## 3. Filesystem & Search Mapping (`Pi ↔ DSH`)
 
@@ -75,7 +75,7 @@ See upstream renderers for exact truncation boundaries (`2000` lines / `50 KiB`)
 ## 5. Shell, Working Directory & Path Relocation
 
 - **Timeouts & `workdir`.** Seconds (Pi `timeout`) and milliseconds (DSH `timeoutMs`) convert losslessly. A DSH `workdir` becomes a quoted `cd ... || exit` prefix so a missing directory never executes subsequent commands in the wrong folder ([DSH bash](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/shell/tool-bash/src/index.ts) · [DSH working_directory](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/session/tool-working-directory/src/index.ts)). Background shell jobs, persistent shell state, and PowerShell (`powershell` / `pwsh`) sessions stay tied to the source host and project as readable audited history.
-- **Safe path relocation.** Before rewriting paths, Capsule normalizes source-specific syntax (Pi `@` prefixes, `file://` URIs, Unicode spaces) and maps captured workspace/resource roots to the target directory. `~` paths resolve only against the captured source-home binding—if a file lived outside the captured roots, Capsule leaves it as audited history and **never** silently points it at the recipient’s `$HOME` ([path relocation](../src/tool-paths.ts)).
+- **Safe path relocation.** Before rewriting paths, Capsule normalizes source-specific syntax (Pi `@` prefixes, `file://` URIs, Unicode spaces) and maps captured workspace/resource roots to the target directory. `~` paths resolve only against the captured source-home binding—if a file lived outside the captured roots, Capsule leaves it as audited history and **never** silently points it at the recipient’s `$HOME` ([path relocation](../src/migration/tools/paths.ts)).
 
 ## 6. Task State (`todo_write`) & Host-Bound Services
 
@@ -106,7 +106,7 @@ Opt-in families in the generated catalog (Stagehand browser, MCP resources, PTC/
 
 - Both CLI and in-chat `load` / `migrate` accept `--target-tools name,name` (to match a custom target roster, e.g., enabling Pi’s optional `grep`) and `--no-tool-rewrite` (to inspect raw source tool names during debugging).
 - Project instructions and `.agents/skills` / `.pi/skills` / `.dsh/skills` load via the receiving client’s own discovery rules, while global plugins and API keys remain owned by the receiving machine.
-- Malformed JSON tool arguments fail validation before any target session is published; tools without a target counterpart emit a paired history-only record and log the adaptation in `recovery.json` ([streaming rewriter](../src/dialect-stream.ts) · [1,000-turn probe](../benchmark/probes/native-commands-long.ts) · [regressions](../test/tool-dialects.test.ts)).
+- Malformed JSON tool arguments fail validation before any target session is published; tools without a target counterpart emit a paired history-only record and log the adaptation in `recovery.json` ([streaming rewriter](../src/migration/conversion/dialect.ts) · [1,000-turn probe](../benchmark/probes/native-commands-long.ts) · [regressions](../test/tool-dialects.test.ts)).
 
 ## 8. Codex CLI (`0.135.0`) & Codex Desktop
 
@@ -121,7 +121,7 @@ Codex stores OpenAI Responses API events: JSON function calls (`name`, string `a
 | DSH `todo_write` | Readable checklist snapshot + handoff note | Carries active task state forward in context. |
 | Codex interactive PTY handles, web tools, approvals, dynamic tools | Paired history-only tool records + `recovery.json` audit | Target session uses its own live runtime handles and permissions. |
 
-For **Codex Desktop** code-mode wrappers (`exec`, `js`, `js_repl`), Capsule statically parses the JavaScript AST without ever running the script—extracting sequential or `Promise.all` literal `tools.exec_command({...})` calls and pairing `chunk_id` output frames into native `bash` history while archiving dynamic scripts safely ([parser](../src/codex-shell-trace.ts) · [tests](../test/codex-shell-trace.test.ts)).
+For **Codex Desktop** code-mode wrappers (`exec`, `js`, `js_repl`), Capsule statically parses the JavaScript AST without ever running the script—extracting sequential or `Promise.all` literal `tools.exec_command({...})` calls and pairing `chunk_id` output frames into native `bash` history while archiving dynamic scripts safely ([parser](../src/harnesses/codex/shell-trace.ts) · [tests](../test/codex-shell-trace.test.ts)).
 
 ## 9. Claude Code (`2.1.332`) Wire Profile & Projections
 

@@ -1,4 +1,4 @@
-import {syncDirectory} from '../../host-fs.ts';
+import {syncDirectory} from '../../platform/fs.ts';
 // The seal is an independently readable copy of verified content. A loose file
 // can change in place without changing its directory timestamp. A root-only
 // "verified" bit would consequently be insufficient for publishing that root.

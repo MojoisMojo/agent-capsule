@@ -91,13 +91,13 @@ JSONL / zstd
 
 DSH assistant 的工具块形态为 `type: tool-call`，`arguments` 是 JSON 字符串。`tool/call` 记录执行，`tool/result.data.message` 使用 `role: tool` 和 `toolCallId`。官方 `toPiContext()` 根据消息与 tool history 转成 Pi 的 `toolCall` 对象参数和 `toolResult` 消息。[DSH context 转换](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/context.ts)
 
-Pi → DSH 导入需要构造符合 DSH reader 契约的 event 生命周期。Agent Capsule 生成 closed turn、正整数 step、匹配的 `tool/call` 和 `tool/result`，并在所有 pending calls 完成后关闭 step。`reasoning` 和文本分别映射，源 prompt section 先 fold 成 `effectiveSystem`。确定性合成的 message identity 和固定导入时间减少转换中的非内容变化。[转换实现](../../src/convert-stream.ts)
+Pi → DSH 导入需要构造符合 DSH reader 契约的 event 生命周期。Agent Capsule 生成 closed turn、正整数 step、匹配的 `tool/call` 和 `tool/result`，并在所有 pending calls 完成后关闭 step。`reasoning` 和文本分别映射，源 prompt section 先 fold 成 `effectiveSystem`。确定性合成的 message identity 和固定导入时间减少转换中的非内容变化。[转换实现](../../src/migration/conversion/stream.ts)
 
 ### Adapter-owned replay envelope
 
 DSH 的 assistant source 可以携带 `replayState`。官方 `llm-pi-ai` v2 envelope 分为 response 级与 block 级，前者记录 `kind/version`、API、provider、requested model、stop reason，以及可选 response model、response ID 和 thinking effort。后者与正文按索引对齐，分别保存 text signature、thinking signature/redacted、tool thought signature/namespace。[DSH replay.ts](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts)
 
-Agent Capsule 的 Pi → DSH 导入同步转换 content 和 envelope。`thinking` 正文进入 `reasoning`，对应 metadata block 也使用 `reasoning` tag。已有 `toolCall` 进入 `tool-call`，对应 metadata 保存其 signature 和 namespace。DSH 的 `toPiAssistant()` 验证版本、source provider/model、一一对齐的数量和 tag，随后将正文与 metadata 重新组合成 Pi assistant 交给 provider。[导入投影](../../src/convert-stream.ts) · [原生重组](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L193)
+Agent Capsule 的 Pi → DSH 导入同步转换 content 和 envelope。`thinking` 正文进入 `reasoning`，对应 metadata block 也使用 `reasoning` tag。已有 `toolCall` 进入 `tool-call`，对应 metadata 保存其 signature 和 namespace。DSH 的 `toPiAssistant()` 验证版本、source provider/model、一一对齐的数量和 tag，随后将正文与 metadata 重新组合成 Pi assistant 交给 provider。[导入投影](../../src/migration/conversion/stream.ts) · [原生重组](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/llm/llm-pi-ai/src/replay.ts#L193)
 
 这个 envelope 影响最终请求。DSH 对缺少可用 replay state 的历史使用 `dsh-foreign` API 标记，provider-native reasoning 的后续序列化会发生变化。基准的严格业务轨迹检查因此覆盖每条 user/assistant/tool、工具参数、结果配对和 HTTP `reasoning_content`，同时保留同构完整 body 比较。[业务轨迹检查](../../benchmark/run.ts)
 

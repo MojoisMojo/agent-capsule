@@ -3,7 +3,7 @@
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,readlinkSync,realpathSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import {randomUUID} from 'node:crypto';
-import {execCommandSync} from '../../host-command.ts';
+import {execCommandSync} from '../../platform/command.ts';
 import {executable,hostLocation,hostVersion,isExecutable} from '../../host-locations.ts';
 import {dshLiveProfiles,dshProfile,type DshProfile} from '../../dsh-inbox.ts';
 import {dirname,join,resolve,sep} from 'node:path';

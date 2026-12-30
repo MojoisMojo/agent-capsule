@@ -15,7 +15,7 @@ import {Store} from '../src/store.ts';
 import {discoverSessions,assertSessionUnchanged,freezeSessionSelection,assertSessionProofUnchanged} from '../src/session-discovery.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
 import {createBundle,unbundle} from '../src/bundle.ts';
-import {cliRecentSelection,rememberCliRecent} from '../src/cli-recent.ts';
+import {cliRecentSelection,rememberCliRecent} from '../src/cli/recent.ts';
 import {desktopRestore} from '../src/desktop-restore.ts';
 import {getReceiver} from '../src/harnesses/registry.ts';
 import {auditShare} from '../src/share-audit.ts';

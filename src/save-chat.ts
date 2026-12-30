@@ -1,20 +1,21 @@
-import {missingWorkspaceNote,previousTurnNote,questionsOnlyNote,unansweredNote} from './save-boundary.ts';
+import {missingWorkspaceNote,previousTurnNote,questionsOnlyNote,unansweredNote} from './migration/capture/boundary.ts';
 import {selectRoamText} from './harnesses/pi-roam/archive.ts';
 import type {SaveContent} from './save-options.ts';
 import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
-import {claudeFromView} from './claude-import.ts';
-import {codexExitIndex,codexResult,foldResult,resultOutputBytes} from './fold-tool-result.ts';
-import {dshAuthoredView} from './dsh-authored-view.ts';
-import {groupCodexCalls} from './codex-calls.ts';
+import {claudeFromView} from './harnesses/claude/import.ts';
+import {codexExitIndex,codexResult,foldResult,resultOutputBytes} from './migration/tools/result.ts';
+import {dshAuthoredView} from './harnesses/dsh/authored-view.ts';
+import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
 import {createHash} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {DatabaseSync} from './sqlite.ts';
-import {convertSessionRows} from './convert-stream.ts';
+import {convertSessionRows} from './migration/conversion/stream.ts';
 import {relocate} from './paths.ts';
 import {portableWorkspace,resourceRoot} from './portable-paths.ts';
 import {jsonLines} from './session-io.ts';
@@ -197,6 +198,35 @@ function* numbered(rows:Iterable<RecordValue>){
   }
 }
 
+// Pi can persist a provider failure as an empty assistant before the user
+// resubmits the same text. Observe that evidence before desktopMessages drops
+// empty rows. Hold at most one prompt and keep the original turn numbering.
+function* piTextTurns(rows:Iterable<RecordValue>){
+  let turn=0,prompt:RecordValue|undefined,failed=false;
+  for(const raw of rows){
+    if(raw.role==='system')continue;
+    if(prompt && raw.role==='assistant' && raw.stopReason==='error' && Array.isArray(raw.content) && !raw.content.length){
+      failed=true;
+      continue;
+    }
+    if(prompt){
+      if(!failed || raw.role!=='user' || !isDeepStrictEqual(prompt.content,raw.content))yield {turn,row:prompt};
+      prompt=undefined;
+      failed=false;
+    }
+    for(const row of desktopMessages([raw])){
+      if(row.role==='user'){
+        turn++;
+        const text=typeof row.content==='string' || Array.isArray(row.content) &&
+          row.content.every(b=>b && typeof b==='object' && !Array.isArray(b) && b.type==='text' && typeof b.text==='string');
+        if(text && raw===row){prompt=row;continue;}
+      }
+      yield {turn,row};
+    }
+  }
+  if(prompt)yield {turn,row:prompt};
+}
+
 export function selectedChat(store:Store,source:string,image:Image,options:ProjectionOptions,db:DatabaseSync) {
   const depth=options.content?.chat;
   const workspace=depth?image.cwd:portableWorkspace;
@@ -228,7 +258,8 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const pending=new Map<string,RecordValue>();
   const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
   let previousUser=false;
-  for(const item of automatic?.messages??numbered(input)) {
+  const privatePiText=image.harness==='pi' && depth==='text' && !options.share && !ranges.length;
+  for(const item of automatic?.messages??(privatePiText?piTextTurns(input):numbered(input))) {
     const {row}=item;
     if(row.role==='system')continue;
     if(row.role==='user'){
@@ -414,8 +445,12 @@ export function projectChat(store:Store,source:string,image:Image,content:SaveCo
   const selected=withTrajectory(db=>selectedChat(store,source,image,{content,turns:content.turns,leaf,share,protectText},db));
   const notices=[missingWorkspaceNote,previousTurnNote,questionsOnlyNote];
   if(selected.workflow.selectedTurns.at(-1)===selected.workflow.sourceTurns)notices.push(unansweredNote);
+  const notes=notices.filter(note=>image.notes.includes(note));
+  const retries=selected.workflow.sourceTurns-selected.workflow.selectedTurns.length;
+  if(image.harness==='pi' && content.chat==='text' && !share && !content.turns && retries)
+    notes.push('Skipped '+retries+' failed Pi '+(retries===1?'attempt':'attempts')+' followed by identical text retries.');
   return {...image,...selected,leafId:undefined,artifacts:undefined,nativeExtensions:undefined,
-    notes:image.harness==='t3code'?[...image.notes,'Text selection omits activity records and attachment files.']:notices.filter(note=>image.notes.includes(note)),
+    notes:image.harness==='t3code'?[...image.notes,'Text selection omits activity records and attachment files.']:notes,
     parent:undefined,branch:undefined,externalServices:undefined};
 }
 

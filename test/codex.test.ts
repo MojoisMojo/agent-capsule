@@ -7,10 +7,10 @@ import {join} from 'node:path';
 import {captureCodexSpool,codexFromView,codexId,codexRecord,CODEX_VERSION} from '../src/codex-rollout.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import {translateBuiltinCall,translateBuiltinResult} from '../src/tool-dialects.ts';
-import {validateNativeStream} from '../src/json-admission.ts';
-import {claudeFromView} from '../src/claude-import.ts';
+import {claudeFromView} from '../src/harnesses/claude/import.ts';
 import {Store} from '../src/store.ts';
 import {save} from '../src/image.ts';
+import {validateNativeStream} from '../src/harnesses/formats.ts';
 
 const roots:string[]=[];
 function dir(){const d=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'codex-rollout-'));roots.push(d);return d;}
@@ -337,7 +337,7 @@ test('a linked parent cannot redirect a Codex receiver into the active home',asy
 });
 
 test('overlapping Codex call batches reach Pi and DSH as one assistant followed by every result',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const call=(id:string)=>({role:'assistant',content:[{type:'toolCall',id,name:'exec_command',arguments:{cmd:'ls'}}]});
   const output=(id:string)=>({role:'toolResult',toolName:'exec_command',toolCallId:id,content:[{type:'text',text:'ok'}],isError:false});
   const input=[call('a'),call('b'),output('b'),call('c'),output('a'),output('c')];
@@ -352,7 +352,7 @@ test('overlapping Codex call batches reach Pi and DSH as one assistant followed 
 });
 
 test('a source-only result inside a mixed parallel group never interrupts target calls',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const assistant:RecordValue={role:'assistant',content:[
     {type:'toolCall',id:'keep',name:'exec_command',arguments:{cmd:'ls'}},
     {type:'toolCall',id:'host',name:'write_stdin',arguments:{session_id:1}}]};

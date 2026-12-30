@@ -9,7 +9,7 @@ import {writeAll} from '../../src/session-io.ts';
 import {Store} from '../../src/store.ts';
 import {hasVerified, incomingStore} from '../../src/distribution.ts';
 import {serveRegistry, pushRegistry, pullRegistry} from '../../src/registry.ts';
-import {hashFile} from '../../src/file-stream.ts';
+import {hashFile} from '../../src/workspace/file-stream.ts';
 
 function fixture(directory: string, size: number) {
   const workspace = join(directory,'workspace');

@@ -1,6 +1,6 @@
 import {join,relative} from 'node:path';
 import {restoreCodexLineage} from '../../codex-lineage.ts';
-import {codexReceiverMetadata,codexReceiverRows,repairCodexReasoningRows} from '../../codex-receiver.ts';
+import {codexReceiverMetadata,codexReceiverRows,repairCodexReasoningRows} from './receiver.ts';
 import {insertCodexReceiverContext,validateCodexRow,type CodexReceiverCheckpoint} from '../../codex-rollout.ts';
 import {humanInput} from '../../desktop-text.ts';
 import type {Store} from '../../store.ts';

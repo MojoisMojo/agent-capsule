@@ -1,4 +1,4 @@
-import {assertHostName} from './host-fs.ts';
+import {assertHostName} from './platform/fs.ts';
 
 // v1 object encoding and name checks are shared by writers, readers and adapters.
 export function canonical(value: unknown): string {

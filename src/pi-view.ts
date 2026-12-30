@@ -2,7 +2,7 @@
 import {writeFileSync} from 'node:fs';
 import {recordExtension, type NativeExtension} from './harness-compatibility.ts';
 import {boundedJson} from './session-io.ts';
-import type {CaptureSpool,ProjectionDisposition} from './session-spool.ts';
+import type {CaptureSpool,ProjectionDisposition} from './sessions/spool.ts';
 
 // The indexed reader also checks off-branch record types: publishing a native
 // plane must not silently retain an unknown context-changing barrier.

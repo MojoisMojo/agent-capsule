@@ -28,7 +28,7 @@ function readerFingerprint(harness: string): string {
   // A changed process decoder can change the View of an unchanged log.
   // Direct library builds must invalidate the same evidence as bundled CLIs.
   if (harness==='claude' && !here.endsWith('.js')) files.push(...['claude-checkpoint.ts','claude-transcript.ts','process-status.ts'].map(name=>join(dirname(here),name)));
-  if (harness==='codex' && !here.endsWith('.js')) files.push(...['codex-lineage.ts','codex-io.ts','zstd-frames.ts','process-status.ts','fold-tool-result.ts'].map(name=>join(dirname(here),name)));
+  if (harness==='codex' && !here.endsWith('.js')) files.push(...['codex-lineage.ts','codex-io.ts','zstd-frames.ts','process-status.ts','migration/tools/result.ts'].map(name=>join(dirname(here),name)));
   if (harness === 'pi' || harness === 'dsh') {
     files.push(fileURLToPath(new URL('capture-worker.js',dist)),fileURLToPath(new URL('projection-'+harness+'.js',dist)));
   }

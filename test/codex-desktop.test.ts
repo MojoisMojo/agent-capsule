@@ -142,7 +142,7 @@ test('packaged CLI lists related Desktop worktrees, explains skips and opens the
 },45000);
 
 test('all observed Desktop tools have a named contract without a source registration',async()=>{
-  const {rewriteToolMessages}=await import('../src/dialect-stream.ts');
+  const {rewriteToolMessages}=await import('../src/migration/conversion/dialect.ts');
   const args:Record<string,object>={
     exec_command:{cmd:'pwd'},shell_command:{command:'pwd'},shell:{command:['pwd']},
     apply_patch:{input:'*** Begin Patch\n*** Add File: note\n+hello\n*** End Patch'},

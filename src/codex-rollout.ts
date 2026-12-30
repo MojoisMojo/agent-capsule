@@ -1,10 +1,10 @@
-import {previousTurnNote,unansweredNote} from './save-boundary.ts';
+import {previousTurnNote,unansweredNote} from './migration/capture/boundary.ts';
 import {desktopMessages,humanInput,humanPreview,submittedText} from './desktop-text.ts';
-import {codexBuiltinName,codexBuiltinNames} from './codex-builtins.ts';
-import {groupCodexCalls} from './codex-calls.ts';
-import {codexExitIndex,codexResult} from './fold-tool-result.ts';
+import {codexExitIndex,codexResult} from './migration/tools/result.ts';
 import {omittedShellBody,processReceipt,receiptStatus} from './process-status.ts';
 import {DatabaseSync} from './sqlite.ts';
+import {codexBuiltinName,codexBuiltinNames} from './harnesses/codex/builtins.ts';
+import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexBuffers} from './codex-io.ts';
 import {closeSync, existsSync, realpathSync,unlinkSync, openSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -12,7 +12,7 @@ import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {inside} from './paths.ts';
 import {assertStamp, jsonLines, MAX_SESSION_RECORD_BYTES, rowsFromFile, stamp,writeAll} from './session-io.ts';
-import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
+import {openMessageOutput,type CaptureSpool} from './sessions/spool.ts';
 import type {Json, RecordValue} from './types.ts';
 
 import {PeripheralEventLog,peripheralMetadata,recordExtension,verifiedVersions,versionTier,type NativeExtension} from './harness-compatibility.ts';

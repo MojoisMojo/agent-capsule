@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import * as projection from '../lib/projection-pi.js';
 import {inspectPiEntry,PiView} from './pi-view.ts';
 import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,rowsFromFile,stamp,writeAll} from './session-io.ts';
-import {openMessageOutput,type CaptureSpool} from './session-spool.ts';
+import {openMessageOutput,type CaptureSpool} from './sessions/spool.ts';
 
 const maxInput=4*1024*1024;
 const maxEntries=8192;

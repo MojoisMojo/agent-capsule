@@ -1,3 +1,4 @@
+import {productSources} from '../benchmark/source-files.ts';
 import { expect, test } from 'bun:test';
 import { readFileSync,readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -93,7 +94,7 @@ function nativeFixture(){
     replayEvidence:'nativeReplay',liveEvidence:'nativeLive',complexReplayEvidence:'complexReplay',complexLiveEvidence:'complexLive',
     gitPackEvidence:'gitPack',nativeCommandsEvidence:'nativeCommands'};
   const root=resolve(import.meta.dir,'..');
-  const files=[...readdirSync(join(root,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
+  const files=[...productSources(root),
     ...readdirSync(join(root,'benchmark/native-coding')).filter(file=>file.endsWith('.ts')).map(file=>'benchmark/native-coding/'+file),
     ...['complex-fixture','complex-case','complex-coding','git-pack','git-pack-case','native-commands-long'].map(name=>'benchmark/probes/'+name+'.ts'),
     'integrations/pi/index.ts','integrations/dsh/index.ts','lib/pi.js','lib/dsh.js','test/native-long-runner.ts'];
@@ -177,6 +178,7 @@ test('native profile refuses platform, skill depth, historical source and inflat
   reject(f=>{f.reports.nativeReplay.results[0].routes[1].nextPayloadEquivalent=true;},'Cross-harness payloads');
   reject(f=>{f.reports.nativeReplay.sourceHashes['src/tool-dialects.ts']='0'.repeat(64);},'Source drift');
   reject(f=>{delete f.reports.nativeReplay.sourceHashes['src/tool-dialects-catalog.ts'];},'Missing current source hash');
+  reject(f=>{delete f.reports.nativeReplay.sourceHashes['src/migration/conversion/stream.ts'];},'Missing current source hash');
   reject(f=>{f.reports.nativeReplay.rawReportSha256='not-a-hash';},'Invalid SHA-256');
   reject(f=>{f.reports.complexLive.results[0].routes[0].branchChecks[2].operations.nativeEdit=false;},'selected branch operation');
   reject(f=>{f.reports.complexLive.results[0].routes[0].branchChecks[2].fileHashes['resources/skills/delta/templates/repair.txt']='0'.repeat(64);},'Restored skill/template/script hashes');

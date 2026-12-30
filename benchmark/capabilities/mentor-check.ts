@@ -1,8 +1,9 @@
 import {launchRevision} from './launch-snapshot.ts';
+import {productSources} from '../source-files.ts';
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const sha = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
@@ -34,9 +35,9 @@ function validateIndividual(report: any, root:string, revision?: string, prospec
     dsh: "39163dd30f703a79079e2d2446545cff3c453738",
   });
   const files = [
-    ...(revision ? execFileSync("git",["-C",root,"ls-tree","--name-only",revision+":src"],{encoding:"utf8"}).trim().split("\n") : readdirSync(join(root, "src")))
+    ...(revision ? execFileSync("git",["-C",root,"ls-tree","--name-only",revision+":src"],{encoding:"utf8"}).trim().split("\n")
       .filter((f) => f.endsWith(".ts"))
-      .map((f) => "src/" + f),
+      .map((f) => "src/" + f) : productSources(root)),
     "benchmark/native-coding/runtime.ts",
     "benchmark/domains/native-host.ts",
     "benchmark/domains/host-process.ts",

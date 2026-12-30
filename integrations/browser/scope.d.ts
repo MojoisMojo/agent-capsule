@@ -4,7 +4,7 @@ export type StorageLike={
   removeItem:(key:string)=>void;
 };
 export type Point={at:number;hashes:string[];revisions:Record<string,string>};
-export type Item={url:string;revision?:string};
+export type Item={url:string;revision?:string;title?:string};
 export function checkpointKey(client:string,mode:string,range?:string):string;
 export function checkpoint(key:string,storage?:StorageLike):Point|undefined;
 export function savePartial(key:string,point:Point,storage?:StorageLike):boolean;

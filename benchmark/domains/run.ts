@@ -1,4 +1,5 @@
 // Run from the repository with Bun. The scenario worker and all native tools run inside srt.
+import {productSources} from '../source-files.ts';
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
@@ -19,9 +20,7 @@ if (profiles.some((p) => !["office-full", "office-attach", "personal"].includes(
 const run = join(output, new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(run, { recursive: true });
 const inputs = [
-  ...readdirSync(join(project, "src"))
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => "src/" + f),
+  ...productSources(project),
   "benchmark/native-coding/runtime.ts",
   ...readdirSync(import.meta.dir).map((f) => "benchmark/domains/" + f),
 ].sort();

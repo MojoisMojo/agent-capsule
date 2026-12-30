@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runSandboxed } from '../benchmark/sandbox.ts';
-import { createPolicyManifest, loadPolicy } from '../src/policy.ts';
+import { createPolicyManifest, loadPolicy } from '../src/workspace/policy.ts';
 import { rebuildFromRecovery } from '../src/rebuild.ts';
 
 const roots: string[] = [];

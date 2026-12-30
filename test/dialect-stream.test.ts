@@ -4,7 +4,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {convertSession} from '../src/convert.ts';
+import {convertSession} from '../src/migration/conversion/convert.ts';
 import {load,save,saveCapture,saveCaptureRecords} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {rowsFromFile} from '../src/session-io.ts';

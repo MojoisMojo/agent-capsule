@@ -92,10 +92,10 @@ function run(script:string, env:Record<string,string>={}, stubs='') {
   } finally { rmSync(cwd,{recursive:true,force:true}); }
 }
 
-test('Start commits the npm version to both plugins and only the matching marketplace entry',()=>{
+test('Start updates the shared badge, archive example and Git plugins without editing either homepage',()=>{
   const step=workflow('version').jobs.version.steps.find((s:{id?:string})=>s.id==='version');
   const cwd=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'version-pr-'));
-  const env={PATH:process.env.PATH,HOME:cwd,GIT_CONFIG_NOSYSTEM:'1',BUMP:'patch',GITHUB_OUTPUT:'output'};
+  const env={PATH:process.env.PATH,HOME:cwd,GIT_CONFIG_NOSYSTEM:'1',BUMP:'patch',GITHUB_OUTPUT:'output',npm_config_offline:'true'};
   const write=(file:string,text:string)=>{
     mkdirSync(dirname(join(cwd,file)),{recursive:true});
     writeFileSync(join(cwd,file),text);
@@ -109,16 +109,20 @@ test('Start commits the npm version to both plugins and only the matching market
   const files=['integrations/claude/.claude-plugin/plugin.json','integrations/antigravity/plugin.json'];
   const plugin={name:'agent-capsule',version:'1.0.0',description:'fixture'};
   const other={name:'other',version:'9.0.0'};
-  // Only the npm bump is stubbed. Exercise the workflow's actual file edits and Git commit.
-  const bump=()=>spawnSync('bash',['-eo','pipefail','-c',`
-    function npm() { echo '{"version":"2.4.6"}' > package.json; }
-    ${step.run}
-  `],{cwd,env,encoding:'utf8'});
+  const bump=()=>spawnSync('bash',['-eo','pipefail','-c',step.run],{cwd,env,encoding:'utf8'});
+  const source=(file:string)=>readFileSync(join(import.meta.dir,'..',file),'utf8');
+  const archive=(version:string)=>'<!-- package-archive -->`agent-capsule-'+version+'.tgz`';
+  const historical='Previous example: agent-capsule-2.4.0.tgz';
+  const badge='docs/assets/readme/package.svg';
   try {
-    write('package.json','{"version":"2.4.5"}');
-    write('docs/assets/readme/package.svg','fixture');
-    write('docs/README.md','agent-capsule-2.4.5.tgz');
-    for(const doc of ['README.md','README.zh-CN.md'])write(doc,'Quickstart '+doc);
+    const pkg=JSON.parse(source('package.json'));
+    write('package.json',JSON.stringify({name:'agent-capsule',version:'2.4.5',scripts:{version:pkg.scripts.version}}));
+    write('scripts/sync-version.mjs',source('scripts/sync-version.mjs'));
+    write(badge,source(badge));
+    const guide=source('docs/README.md').trim();
+    expect(guide).toContain(archive(pkg.version));
+    write('docs/README.md',guide.replace(archive(pkg.version),archive('2.4.5'))+'\n'+historical);
+    for(const doc of ['README.md','README.zh-CN.md'])write(doc,source(doc));
     for(const file of files)write(file,JSON.stringify(plugin));
     write(marketplace,JSON.stringify({plugins:[other,plugin]}));
     git('init','-q');
@@ -129,8 +133,12 @@ test('Start commits the npm version to both plugins and only the matching market
     expect(readFileSync(join(cwd,'output'),'utf8')).toBe('tag=v2.4.6\n');
     const {version}=JSON.parse(git('show','HEAD:package.json'));
     expect(version).toBe('2.4.6');
-    expect(git('show','HEAD:docs/README.md')).toBe(`agent-capsule-${version}.tgz`);
-    for(const doc of ['README.md','README.zh-CN.md'])expect(git('show','HEAD:'+doc)).toBe('Quickstart '+doc);
+    const svg=git('show','HEAD:'+badge);
+    expect(svg).toContain(`aria-label="package: agent-capsule ${version}"`);
+    expect(svg).toContain(`<title>package: agent-capsule ${version}</title>`);
+    expect(svg).toContain(`>agent-capsule ${version}</text>`);
+    expect(git('show','HEAD:docs/README.md')).toBe(guide.replace(archive(pkg.version),archive(version))+'\n'+historical);
+    for(const doc of ['README.md','README.zh-CN.md'])expect(git('show','HEAD:'+doc)).toBe(source(doc).trim());
     const updated={...plugin,version};
     expect(JSON.parse(git('show','HEAD:'+marketplace))).toEqual({plugins:[other,updated]});
     for(const file of files)expect(JSON.parse(git('show','HEAD:'+file))).toEqual(updated);
@@ -142,8 +150,68 @@ test('Start commits the npm version to both plugins and only the matching market
       expect(invalid.stderr).toContain('Expected one agent-capsule plugin');
       expect(git('rev-parse','HEAD')).toBe(head);
     }
+    write(marketplace,git('show','HEAD:'+marketplace));
+    for(const doc of [historical,archive(version)+'\n'+archive(version)]){
+      write('docs/README.md',doc);
+      const invalid=bump();
+      expect(invalid.status).not.toBe(0);
+      expect(invalid.stderr).toContain('Expected one package archive example');
+      expect(git('rev-parse','HEAD')).toBe(head);
+      expect(readFileSync(join(cwd,badge),'utf8').trim()).toBe(svg);
+    }
+    // Local npm version runs the same synchronizer via the lifecycle hook.
+    write('docs/README.md',archive(version));
+    const local=spawnSync('npm',['version','minor','--no-git-tag-version','--no-package-lock'],{cwd,env,encoding:'utf8'});
+    expect(local.status,local.stderr).toBe(0);
+    expect(git('show',':'+badge)).toContain('>agent-capsule 2.5.0</text>');
+    expect(git('show',':docs/README.md')).toBe(archive('2.5.0'));
+    expect(JSON.parse(git('show',':'+marketplace))).toEqual({plugins:[other,{...plugin,version:'2.5.0'}]});
   } finally { rmSync(cwd,{recursive:true,force:true}); }
-});
+},15_000);
+
+test('npm READMEs show the packaged version even when the source badge is older',()=>{
+  const temp=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'readme-pack-'));
+  const cwd=join(temp,'source');
+  const env={PATH:process.env.PATH,HOME:temp,GIT_CONFIG_NOSYSTEM:'1',npm_config_offline:'true',TMPDIR:temp};
+  const run=(command:string,...args:string[])=>{
+    const result=spawnSync(command,args,{cwd,env,encoding:'utf8'});
+    expect(result.status,result.stderr).toBe(0);
+    return result.stdout.trim();
+  };
+  const pages=['README.md','README.zh-CN.md'];
+  const badge='docs/assets/readme/package.svg';
+  try {
+    for(const file of ['scripts/pack-public.mjs',badge,'README.en.md']){
+      mkdirSync(dirname(join(cwd,file)),{recursive:true});
+      copyFileSync(join(import.meta.dir,'..',file),join(cwd,file));
+    }
+    const {version}=JSON.parse(readFileSync(join(import.meta.dir,'../package.json'),'utf8'));
+    writeFileSync(join(cwd,'package.json'),JSON.stringify({name:'agent-capsule',version,files:[...pages,'README.en.md']}));
+    for(const page of pages){
+      const source=readFileSync(join(import.meta.dir,'..',page),'utf8');
+      const line=source.split('\n').find(line=>line.includes(badge))!;
+      writeFileSync(join(cwd,page),line+'\n\nUse @latest or @next.\n');
+    }
+    run('git','init','-q');
+    run('git','add','--all');
+    run('git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','source');
+    const revision=run('git','rev-parse','HEAD');
+    for(const target of [version,'98.7.6-dev.2','98.7.6']){
+      const [plan]=JSON.parse(run('node','scripts/pack-public.mjs','--release-version',target,'--out',temp));
+      expect(plan.version).toBe(target);
+      for(const page of pages){
+        const text=run('tar','-xOzf',join(temp,plan.filename),'package/'+page);
+        expect(text).toContain('Use @latest or @next.');
+        if(target===version)expect(text).toContain('/'+revision+'/'+badge);
+        else {
+          expect(text).not.toContain(badge);
+          expect(text).toContain(`https://www.npmjs.com/package/agent-capsule/v/${target}">agent-capsule ${target}</a>`);
+        }
+      }
+      expect(run('git','status','--porcelain')).toBe('');
+    }
+  } finally { rmSync(temp,{recursive:true,force:true}); }
+},15_000);
 
 test('Prepare accepts only main or dev and preserves the Start merge guard',()=>{
   const script=release.jobs.reserved.steps[0].run;
@@ -397,10 +465,19 @@ test('native fingerprint changes only with relevant inputs or a different packag
     expect(documentation.status).toBe(0);
     expect(documentation.values.fingerprint).toBe(first.values.fingerprint);
     expect(documentation.values.archive_sha256).not.toBe(first.values.archive_sha256);
+    writeFileSync(join(repo,'src/workspace-observation.ts'),'export const observer = 1;\n');
+    const legacyObserver=inspect(commit(),'1.2.4','fixture-binary');
+    expect(legacyObserver.status).toBe(0);
+    expect(legacyObserver.values.fingerprint).not.toBe(documentation.values.fingerprint);
+    mkdirSync(join(repo,'src/workspace'));
+    writeFileSync(join(repo,'src/workspace/observation.ts'),'export const observer = 2;\n');
+    const observer=inspect(commit(),'1.2.4','fixture-binary');
+    expect(observer.status).toBe(0);
+    expect(observer.values.fingerprint).not.toBe(legacyObserver.values.fingerprint);
     writeFileSync(join(repo,'src/native/observer.c'),'int main(void) { return 1; }\n');
     const native=inspect(commit(),'1.2.5','fixture-binary');
     expect(native.status).toBe(0);
-    expect(native.values.fingerprint).not.toBe(documentation.values.fingerprint);
+    expect(native.values.fingerprint).not.toBe(observer.values.fingerprint);
     writeFileSync(join(repo,'scripts/build-workspace-stat.sh'),'updated toolchain fixture\n');
     const source=commit();
     const toolchain=inspect(source,'1.2.6-dev.1','fixture-binary','dev');

@@ -1,7 +1,7 @@
 // Static metadata is safe to import in a reader, CI check or transport. No host
 // packages, databases, profiles or plugins are opened when reading this table.
 import {homedir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {join, resolve, win32} from 'node:path';
 
 interface HostMetadata {
   displayName:string;
@@ -48,8 +48,19 @@ export function harnessHome(host:Harness,env:NodeJS.ProcessEnv=process.env,home:
   return configured.startsWith('~/')||process.platform==='win32'&&configured.startsWith('~\\')?join(home,configured.slice(2)):resolve(configured);
 }
 
+// Roam uses the Windows profile even when a shell sets a separate HOME.
+export function piRoamUserHome(env:NodeJS.ProcessEnv,home:string,platform=process.platform){
+  const profile=env.USERPROFILE;
+  return platform==='win32' && profile && win32.isAbsolute(profile)?profile:home;
+}
+
 export function piRoamHome(env:NodeJS.ProcessEnv,home:string,platform=process.platform){
   if(platform==='darwin')return join(home,'Library','Application Support','Pi','pis');
+  if(platform==='win32'){
+    const local=env.LOCALAPPDATA;
+    const data=local && win32.isAbsolute(local)?local:join(piRoamUserHome(env,home,platform),'AppData','Local');
+    return join(data,'Pi','pis');
+  }
   const data=env.XDG_DATA_HOME;
   return data?.startsWith('/')?join(data,'pi','pis'):join(home,harnessCatalog['pi-roam'].defaultHome);
 }

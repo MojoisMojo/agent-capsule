@@ -5,7 +5,7 @@ import { Store } from './store.ts';
 import {verifiedVersions,versionTier} from './harness-compatibility.ts';
 import {harnessCatalog,harnessHomes,registeredHarnesses} from './harnesses/catalog.ts';
 import { sqliteBackend } from './sqlite.ts';
-import { zstdBackend } from './zstd.ts';
+import { zstdBackend } from './platform/compression/zstd.ts';
 import {homedir,release} from 'node:os';
 import {existsSync,realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -14,7 +14,7 @@ import {delimiter,join,resolve} from 'node:path';
 import {cliVersion,packageRoot} from './integration-files.ts';
 import {skillLauncher} from './platform/shell.ts';
 import {capsuleHome} from './capsule-paths.ts';
-import {diagnosticError,diagnosticText} from './diagnostic-privacy.ts';
+import {diagnosticError,diagnosticText} from './diagnostics/privacy.ts';
 import {RunLog} from './run-log.ts';
 import type {Harness} from './types.ts';
 

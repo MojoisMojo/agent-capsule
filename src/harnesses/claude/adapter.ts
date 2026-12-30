@@ -1,15 +1,15 @@
-import {nativeAdmission} from '../../json-admission.ts';
+import {nativeAdmission} from '../formats.ts';
 import {sameSessionDirectory} from '../../worktree-roots.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {randomUUID} from 'node:crypto';
 import {basename,join} from 'node:path';
 import {captureClaudeSpool,validateClaudeRow} from '../../claude-checkpoint.ts';
-import {claudeFromView} from '../../claude-import.ts';
+import {claudeFromView} from './import.ts';
 import {claudeProjectDirectory} from '../../claude-transcript.ts';
 import {codexId} from '../../codex-rollout.ts';
-import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';
-import {claudeTranscripts} from '../session-files.ts';
+import {inspectCallerTail,writeCallerPrefix} from '../../sessions/caller/checkpoint.ts';
+import {claudeSessionFiles} from '../session-files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import type {HarnessAdapter,ReceiverLocation} from '../types.ts';
 
@@ -25,7 +25,7 @@ export const claudeAdapter:HarnessAdapter<'claude'>={
     const {terminalTextBlocks,hiddenTextBlocks,summaryTextBlocks,...metadata}=native;
     return {agentGoClaude:metadata};
   },
-  files:home=>claudeTranscripts(join(home,'projects')),
+  files:claudeSessionFiles,
   discover:(...args)=>inspectNativeLog('claude',...args),
   parse:({session,directory,leafId,original})=>captureClaudeSpool(session,directory,leafId,original),
   sourceId(first,header){

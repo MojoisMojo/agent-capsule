@@ -1,11 +1,11 @@
-import {nativeAdmission} from '../../json-admission.ts';
+import {nativeAdmission} from '../formats.ts';
 import {desktopMessages} from '../../desktop-text.ts';
 import {harnessDialects} from '../tool-catalog.ts';
 import {randomUUID} from 'node:crypto';
-import {basename,join} from 'node:path';
+import {basename} from 'node:path';
 import {captureCodexSpool,codexFromView,codexId,codexSessionPath,validateCodexRow} from '../../codex-rollout.ts';
-import {inspectCallerTail,writeCallerPrefix} from '../../caller-checkpoint.ts';
-import {codexSessions} from '../session-files.ts';
+import {inspectCallerTail,writeCallerPrefix} from '../../sessions/caller/checkpoint.ts';
+import {codexSessionFiles} from '../session-files.ts';
 import {inspectNativeLog} from '../native-discovery.ts';
 import {resolveCodexLineage,captureCodexLineageSpool,codexHasHistoryBase,codexLineageDescriptor} from '../../codex-lineage.ts';
 import type {HarnessAdapter} from '../types.ts';
@@ -15,7 +15,7 @@ export const codexAdapter:HarnessAdapter<'codex'>={
   id:'codex', dialect:harnessDialects.codex, visibleMessages:desktopMessages,
   captureFiles:'single-log',
   ...nativeAdmission('codex'),
-  files:home=>codexSessions(join(home,'sessions')),
+  files:codexSessionFiles,
   discover:(...args)=>inspectNativeLog('codex',...args),
   parse({session,directory,leafId,original,checkpoint}){
     if(leafId)throw new Error('Codex rollouts have a linear history and do not accept --leaf');

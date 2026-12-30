@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { verifyDataset, answerMatches, preservesConversation } from '../benchmark/run.ts';
 import { selectCases } from '../benchmark/select.ts';
 import { parseRecords, createBenchmarkScenario, evaluateComputation } from '../benchmark/runtime-scenario.ts';
-import { convertSession } from '../src/convert.ts';
+import { convertSession } from '../src/migration/conversion/convert.ts';
 
 const root = resolve(import.meta.dir, '..');
 test('frozen benchmark selects reproducible 10 easiest and 10 hardest cases with intact original data', () => {

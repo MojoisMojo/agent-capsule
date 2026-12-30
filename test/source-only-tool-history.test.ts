@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {rewriteToolMessages,type ToolHandoff} from '../src/dialect-stream.ts';
+import {rewriteToolMessages,type ToolHandoff} from '../src/migration/conversion/dialect.ts';
 import {defaultBuiltinTools} from '../src/tool-dialects.ts';
 import type {RecordValue} from '../src/types.ts';
 

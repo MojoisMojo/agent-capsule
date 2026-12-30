@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {dirname,join,isAbsolute,resolve} from 'node:path';
 import type {DatabaseSync} from '../../sqlite.ts';
-import {readSnapshot} from '../../sqlite-snapshot.ts';
+import {readSnapshot} from '../../platform/sqlite-snapshot.ts';
 import {canonicalDirectory} from '../../worktree-roots.ts';
 import {activityKinds,activityStatuses} from './format.ts';
 import {SessionChangedError} from '../../session-io.ts';

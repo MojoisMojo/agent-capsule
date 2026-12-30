@@ -1,15 +1,16 @@
 import {PeripheralEventLog} from '../../harness-compatibility.ts';
 // Reader for the full Desktop text mirror reported by the project owner.
 // The binary trajectory is host-owned; the mirror is not an import format.
-import {closeSync,existsSync,lstatSync,openSync,opendirSync,readFileSync,realpathSync,statSync,writeFileSync} from 'node:fs';
+import {closeSync,lstatSync,openSync,readFileSync,realpathSync,statSync,writeFileSync} from 'node:fs';
 import {basename,dirname,join,relative,resolve} from 'node:path';
 import {desktopMessages,humanPreview,sessionTitle} from '../../desktop-text.ts';
 import type {DiscoveredSession} from '../../session-discovery.ts';
 import {assertStamp,fileBuffers,jsonLines,MAX_SESSION_RECORD_BYTES,stamp,writeAll} from '../../session-io.ts';
-import {openMessageOutput,type CaptureSpool} from '../../session-spool.ts';
+import {openMessageOutput,type CaptureSpool} from '../../sessions/spool.ts';
 import type {RecordValue} from '../../types.ts';
 import {sessionDirectory,workspaceMissing} from '../../worktree-roots.ts';
-import {markPreviousTurn,markUnanswered,previousTurnNote,questionsOnlyNote,unansweredNote} from '../../save-boundary.ts';
+import {markPreviousTurn,markUnanswered,previousTurnNote,questionsOnlyNote,unansweredNote} from '../../migration/capture/boundary.ts';
+import {mirror} from './files.ts';
 import {recoverQuestions} from './questions.ts';
 import {IncompleteMirror,antigravityHumanBody,isResultType,peripheralSystemStep,orderedAntigravitySteps} from './steps.ts';
 import {AntigravityCalls} from './tool-calls.ts';
@@ -17,7 +18,6 @@ import {conversationArtifacts,externalOutputReference,matchesInlineOutput} from 
 import {assertAntigravityCaptureState,conversationIdPattern,readSummary,recheckAntigravitySummary} from './index-db.ts';
 
 const questionsVersion='desktop-questions-and-answers/1';
-const mirror=['.system_generated','logs','transcript_full.jsonl'];
 export const antigravityMirrorVersion='desktop-transcript-full/1';
 
 function nativePath(session:string) {
@@ -31,39 +31,6 @@ function nativePath(session:string) {
 }
 
 export function antigravitySessionId(session:string){return nativePath(session).id;}
-
-export function* antigravitySessionFiles(home:string,_includeSkipped:boolean):Generator<string>{
-  const brain=join(home,'brain');
-  if(!existsSync(brain)||!lstatSync(brain).isDirectory())return;
-  const dir=opendirSync(brain);
-  try{
-    for(let entry=dir.readSync();entry;entry=dir.readSync()){
-      if(!entry.isDirectory()||!conversationIdPattern.test(entry.name))continue;
-      const path=join(brain,entry.name,...mirror);
-      if(existsSync(path))yield path;
-      else if(_includeSkipped){
-        const compact=join(dirname(path),'transcript.jsonl');
-        if(existsSync(compact)&&realpathSync(compact)===join(realpathSync(home),'brain',entry.name,...mirror.slice(0,-1),'transcript.jsonl'))yield compact;
-        else{
-          // A chunk is a discovery witness, never a complete capture source.
-          for(const name of ['transcript_full','transcript']){
-            const chunks=join(dirname(path),'chunks',name);
-            if(!lstatSync(chunks,{throwIfNoEntry:false})?.isDirectory() || realpathSync(chunks)!==join(realpathSync(home),'brain',entry.name,...mirror.slice(0,-1),'chunks',name))continue;
-            let first:string|undefined;
-            const entries=opendirSync(chunks);
-            try{
-              for(let chunk=entries.readSync();chunk;chunk=entries.readSync()){
-                if(chunk.isFile()&&/^(0|[1-9]\d*)\.jsonl$/.test(chunk.name)&&
-                  (first===undefined||Number(chunk.name.slice(0,-6))<Number(first.slice(0,-6))))first=chunk.name;
-              }
-            }finally{entries.closeSync();}
-            if(first){yield join(chunks,first);break;}
-          }
-        }
-      }
-    }
-  }finally{dir.closeSync();}
-}
 
 function object(value:unknown):value is RecordValue{
   return !!value && typeof value==='object'&&!Array.isArray(value);

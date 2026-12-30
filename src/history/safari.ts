@@ -10,6 +10,7 @@ import {capsuleHome} from '../capsule-paths.ts';
 import {read,writeAtomic} from '../integration-files.ts';
 import {browserRoot,type WebRange} from './browser-launch.ts';
 import {browserChats} from './browser.ts';
+import {historyTitle} from './messages.ts';
 import {historyStatus} from './status.ts';
 import {importBrowserChats,upgradeBrowserHistory} from './transfer.ts';
 import {safariSite,safariWindow,runAppleScript,type RunScript,type Delay} from './safari-automation.ts';
@@ -40,7 +41,7 @@ function sidebarItems(site:WebClient,raw:unknown){
     const id=route.exec(url.slice(safariSite[site].length))?.[1];
     if(!id)return [];
     const revision=typeof row.revision==='string'?row.revision:undefined;
-    result.set(url,{url,revision,conversation:createHash('sha256').update(site+':'+id).digest('hex')});
+    result.set(url,{url,revision,title:historyTitle(row.title),conversation:createHash('sha256').update(site+':'+id).digest('hex')});
   }
   return [...result.values()];
 }
@@ -145,7 +146,7 @@ export async function collectSafari(sites:WebClient[],range:WebRange,options:Opt
           continue;
         }
         failures=0;
-        const selected=await filter.select(data,item);
+        const selected=await filter.select({...data,title:item.title},item);
         counts.read++;
         done.add(item.url);
         if(selected){

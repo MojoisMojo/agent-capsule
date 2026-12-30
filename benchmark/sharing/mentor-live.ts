@@ -1,3 +1,4 @@
+import {productSources} from '../source-files.ts';
 import {benchmarkOption} from '../environment.ts';
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -24,9 +25,7 @@ const route = randomUUID(),
   requests: any[] = [];
 const digest = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
 const inputs = [
-  ...readdirSync(join(project, "src"))
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => "src/" + f),
+  ...productSources(project),
   "benchmark/native-coding/runtime.ts",
   "benchmark/domains/native-host.ts",
   "benchmark/domains/host-process.ts",

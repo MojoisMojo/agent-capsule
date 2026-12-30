@@ -1,5 +1,5 @@
 import {DshTurnBoundary,milliseconds,piBoundary} from './turn-boundary.ts';
-import {markPreviousTurn,markUnanswered} from '../save-boundary.ts';
+import {markPreviousTurn,markUnanswered} from '../migration/capture/boundary.ts';
 import {completeFrames} from '../zstd-frames.ts';
 // Discover persisted, completed checkpoints without loading a host or executing its configuration.
 import {
@@ -7,7 +7,7 @@ import {
 } from 'node:fs';
 import {sessionDirectory,workspaceMissing} from '../worktree-roots.ts';
 import {basename,dirname,join} from 'node:path';
-import { createZstdDecompress } from '../zstd.ts';
+import { createZstdDecompress } from '../platform/compression/zstd.ts';
 import {ClaudeTranscript} from '../claude-checkpoint.ts';
 import {claudeProjectDirectory} from '../claude-transcript.ts';
 import {canonical} from '../object-format.ts';

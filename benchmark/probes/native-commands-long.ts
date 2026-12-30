@@ -1,8 +1,9 @@
+import {productSources} from '../source-files.ts';
 import {benchmarkOption} from '../environment.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -26,7 +27,7 @@ assert(Number.isInteger(rounds)&&rounds>=1);
 const rgModule=await import(pathToFileURL(join(resolve(runtimes.dsh),'packages/fs/tool-fs-search/node_modules/@vscode/ripgrep/lib/index.js')).href);
 const rgPath=rgModule.rgPath as string;
 assert(existsSync(rgPath));
-const files=[...readdirSync(join(project,'src')).filter(file=>file.endsWith('.ts')).map(file=>'src/'+file),
+const files=[...productSources(project),
   'integrations/pi/index.ts','integrations/dsh/index.ts','lib/pi.js','lib/dsh.js','benchmark/native-coding/runtime.ts',
   'benchmark/native-coding/cases.ts','benchmark/native-coding/schema.ts','test/native-long-runner.ts','benchmark/probes/native-commands-long.ts'];
 const hashes=()=>Object.fromEntries(files.map(file=>[file,createHash('sha256').update(readFileSync(join(project,file))).digest('hex')]));

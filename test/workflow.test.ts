@@ -3,7 +3,7 @@ import {existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,symlink
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {convertSessionRows} from '../src/convert-stream.ts';
+import {convertSessionRows} from '../src/migration/conversion/stream.ts';
 import {legacyTemplate} from '../scripts/legacy-template.ts';
 import {load,saveCaptureRecords} from '../src/image.ts';
 import {Store} from '../src/store.ts';
@@ -327,7 +327,7 @@ test('selected Codex calls keep only the failure bit and text shares omit every 
 });
 
 test('stdout examples, non-shell collisions and background handles do not create exit codes',async()=>{
-  const {foldResult}=await import('../src/fold-tool-result.ts');
+  const {foldResult}=await import('../src/migration/tools/result.ts');
   function shell(harness:'pi'|'dsh'|'codex',name:string,text:string,error:boolean,extra:RecordValue={},custom=false){
     const call:RecordValue={id:'x',name,arguments:name==='exec_command'?{cmd:'test x'}:{command:'check'}};
     const msg={role:'toolResult',toolName:name,toolCallId:'x',isError:error,content:[{type:'text',text}],...extra};

@@ -17,6 +17,7 @@ import {validateMentorEvidence} from './mentor-check.ts';
 import {distributionRevision,validateDistribution} from './distribution-check.ts';
 import {harnessCatalog, type Harness} from '../../src/harnesses/catalog.ts';
 import {codingCases} from '../native-coding/cases.ts';
+import {gitPackSources} from '../source-files.ts';
 
 const project = resolve(import.meta.dir, '../..');
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -365,7 +366,9 @@ export function validateNativeTools(profile:any,reports:Record<string,any>,matri
     return report;
   };
   const harnesses=(report:any)=>{for(const id of profile.harnesses)assert.equal(report.harnesses[id].revision,revisions[id]);};
-  const codingSources=['src/image.ts','src/convert-stream.ts','src/dialect-stream.ts','src/tool-dialects.ts','src/tool-dialects-edit.ts',
+  const conversionSources=historical?['src/convert-stream.ts','src/dialect-stream.ts']:
+    ['src/migration/conversion/stream.ts','src/migration/conversion/dialect.ts'];
+  const codingSources=['src/image.ts',...conversionSources,'src/tool-dialects.ts','src/tool-dialects-edit.ts',
     'src/tool-dialects-dsh-edit.ts','src/tool-dialects-catalog.ts','src/tool-provenance.ts','src/migration-state.ts','benchmark/native-coding/runtime.ts',
     'benchmark/native-coding/cases.ts','benchmark/native-coding/schema.ts'];
   const sandboxStages=(report:any)=>{
@@ -474,7 +477,9 @@ export function validateNativeTools(profile:any,reports:Record<string,any>,matri
       }
     }
   }
-  const pack=current(profile.gitPackEvidence,['src/tree.ts','src/file-stream.ts','src/store.ts','src/cdc.ts','benchmark/probes/git-pack.ts','benchmark/probes/git-pack-case.ts']);assert.equal(pack.llmCalls,0);
+  const pack=current(profile.gitPackEvidence,historical?
+    ['src/tree.ts','src/file-stream.ts','src/store.ts','src/cdc.ts','benchmark/probes/git-pack.ts','benchmark/probes/git-pack-case.ts']:gitPackSources);
+  assert.equal(pack.llmCalls,0);
   assert.equal(pack.profile,'native-git-pack');
   assert.deepEqual(pack.stages.map((row:any)=>row.name),['seed','save','sync','load','verify']);
   const verified=pack.stages.at(-1).result;

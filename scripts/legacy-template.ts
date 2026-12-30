@@ -5,7 +5,7 @@ import {portableWorkspace,resourceRoot} from '../src/portable-paths.ts';
 import {withStoreActivity} from '../src/store-activity.ts';
 import type {Store} from '../src/store.ts';
 import type {DatabaseSync} from '../src/sqlite.ts';
-import {filterTree,skillResources,workspaceFilter,type WorkspaceMode} from '../src/workspace-mode.ts';
+import {filterTree,skillResources,workspaceFilter,type WorkspaceMode} from '../src/workspace/mode.ts';
 import type {Image} from '../src/types.ts';
 
 interface TemplateOptions extends Omit<ProjectionOptions,'content'> {

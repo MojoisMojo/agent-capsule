@@ -1,7 +1,7 @@
 // Keep tool metadata independent of native runtime imports. Transfer and
 // diagnostic code can consult the catalog without loading a host plugin.
 import {antigravityPathFields,antigravityTools,normalizeAntigravityTool} from './antigravity/dialect.ts';
-import {codexBuiltinNames} from '../codex-builtins.ts';
+import {codexBuiltinNames} from './codex/builtins.ts';
 import {DSH_BUILTIN_SIGNATURES} from '../tool-dialects-catalog.ts';
 import type {Harness} from './catalog.ts';
 import type {RecordValue} from '../types.ts';

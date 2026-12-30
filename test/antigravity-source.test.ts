@@ -4,7 +4,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {antigravitySessionFiles,captureAntigravity,discoverAntigravity} from '../src/harnesses/antigravity/source.ts';
+import {antigravitySessionFiles} from '../src/harnesses/antigravity/files.ts';
+import {captureAntigravity,discoverAntigravity} from '../src/harnesses/antigravity/source.ts';
 import {discoverSessions,pickDiscovered} from '../src/session-discovery.ts';
 import {filterSessions,sessionsText} from '../src/cli-sessions.ts';
 import {Store} from '../src/store.ts';
@@ -89,6 +90,20 @@ test('a blocked main chat remains searchable without making it selectable or lis
   const text=sessionsText(main,{all:false,total:1,truncated:false,scanLimited:false});
   expect(text).toContain('antigravity ');
   expect(text).toContain('Review the abstract.  skipped');
+});
+
+test('Antigravity prefers full and compact mirrors before the lowest numbered chunk witness',()=>{
+  const f=setup(),logs=join(f.root,'brain',f.id,'.system_generated','logs');
+  const compact=join(logs,'transcript.jsonl'),chunks=join(logs,'chunks','transcript_full');
+  mkdirSync(chunks,{recursive:true});
+  for(const name of ['10','2','01'])writeFileSync(join(chunks,name+'.jsonl'),'');
+  writeFileSync(compact,'');
+  expect([...antigravitySessionFiles(f.root,true)]).toEqual([f.session]);
+  rmSync(f.session);
+  expect([...antigravitySessionFiles(f.root,true)]).toEqual([compact]);
+  rmSync(compact);
+  expect([...antigravitySessionFiles(f.root,true)]).toEqual([join(chunks,'2.jsonl')]);
+  expect([...antigravitySessionFiles(f.root,false)]).toEqual([]);
 });
 
 test('compact-only, unpaired results and ambiguous parallel results are not capturable',async()=>{

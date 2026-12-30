@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {claudeFromView,unsignedHandoff} from '../src/claude-import.ts';
+import {claudeFromView,unsignedHandoff} from '../src/harnesses/claude/import.ts';
 import {translateBuiltinCall} from '../src/tool-dialects.ts';
 import type {RecordValue} from '../src/types.ts';
 
@@ -37,7 +37,7 @@ test('readable foreign reasoning is labeled in Claude history and tool results r
 });
 
 test('reasoning-only source messages survive Claude conversion while opaque reasoning stays archived',async()=>{
-  const {convertSessionRows}=await import('../src/convert-stream.ts');
+  const {convertSessionRows}=await import('../src/migration/conversion/stream.ts');
   const changes:string[]=[];
   const incoming:RecordValue[]=[
     {role:'user',content:'Check the synthetic invariant.'},

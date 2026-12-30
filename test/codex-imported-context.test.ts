@@ -9,7 +9,7 @@ import {Store} from '../src/store.ts';
 import {getHarnessAdapter} from '../src/harnesses/registry.ts';
 import {isMainSession} from '../src/cli-sessions.ts';
 import {claudeProjectDirectory} from '../src/claude-transcript.ts';
-import {convertSessionRows} from '../src/convert-stream.ts';
+import {convertSessionRows} from '../src/migration/conversion/stream.ts';
 import {writeJsonRows} from '../src/session-io.ts';
 import {validateDistributionGraph} from '../src/distribution.ts';
 import type {RecordValue} from '../src/types.ts';

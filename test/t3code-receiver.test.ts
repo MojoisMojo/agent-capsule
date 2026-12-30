@@ -5,6 +5,7 @@ import {existsSync,mkdirSync,readFileSync,readdirSync,statSync,writeFileSync} fr
 import {join,sep} from 'node:path';
 import {resultText} from '../src/cli-result.ts';
 import {save} from '../src/image.ts';
+import {closeGraphSeal} from '../src/storage/graph/seal.ts';
 import {Store} from '../src/store.ts';
 import {rowsFromFile} from '../src/session-io.ts';
 import {nativeSurface} from './regression-corpus/native-surface.ts';
@@ -19,6 +20,7 @@ function fixture(source:'pi'|'dsh'|'claude'|'codex'='pi'){
   const session=writeNativeFixture(source,f.root,f.cwd);
   const store=new Store(join(f.env.CAPSULE_HOME,'store'));
   const {image}=save(store,{harness:source,session,workspace:f.cwd,statCache:false});
+  closeGraphSeal(store.root);
   const env:NodeJS.ProcessEnv={PATH:process.env.PATH,...f.env};
   async function cli(...args:string[]){
     const child=Bun.spawn([process.execPath,join(import.meta.dir,'../src/cli.ts'),...args,'--json'],
@@ -36,6 +38,9 @@ for(const [source,provider] of [['pi','codex'],['dsh','claude'],['claude','claud
   test('T3 offline '+source+' publishes a resumable '+provider+' log and leaves projections intact',async()=>{
     const f=fixture(source);
     try{
+      // Keep both PATH and Windows Store provider discovery inside the
+      // fixture. Offline delivery must not invoke a locally installed CLI.
+      Object.assign(f.env,{PATH:f.root,SystemRoot:f.root,USERPROFILE:f.root,CAPSULE_NO_UPDATE_CHECK:'1'});
       const options=source==='dsh'?['--t3-provider','claude']:[];
       const r=source==='pi'?(await f.cli('move','--image',f.image,'--to','t3code')).restored:
         await f.cli('load',f.image,'--to','t3code',...options);

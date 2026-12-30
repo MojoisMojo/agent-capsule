@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { captureSessionSpool } from '../src/adapter.ts';
-import { spoolContextFile } from '../src/context-spool.ts';
-import { convertSession } from '../src/convert.ts';
-import { convertSessionRows } from '../src/convert-stream.ts';
+import { spoolContextFile } from '../src/sessions/context-spool.ts';
+import { convertSession } from '../src/migration/conversion/convert.ts';
+import { convertSessionRows } from '../src/migration/conversion/stream.ts';
 import { load, save, saveCaptureRecords } from '../src/image.ts';
 import { nativeBytes, storeCapturedRows, storeSessionRows } from '../src/native-objects.ts';
 import {
