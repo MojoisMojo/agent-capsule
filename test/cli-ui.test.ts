@@ -1,11 +1,11 @@
-import {auditText,transferText,gcText} from '../src/cli-render.ts';
+import {auditText,transferText,gcText} from '../src/cli/render.ts';
 import {expect,test} from 'bun:test';
 import {stripVTControlCharacters as plain} from 'node:util';
 import {clip,displayText,width} from '../src/cli-ui.ts';
-import {renderMainHelp,commandHelp} from '../src/cli-help.ts';
+import {renderMainHelp,commandHelp} from '../src/cli/help.ts';
 import {sessionsText} from '../src/cli-sessions.ts';
 import {imagesText} from '../src/cli-images.ts';
-import {welcomeText} from '../src/cli-welcome.ts';
+import {welcomeText} from '../src/cli/welcome.ts';
 
 function fits(text:string,columns:number){
   for(const line of text.split('\n'))expect(width(plain(line)),line).toBeLessThanOrEqual(columns);

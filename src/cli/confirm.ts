@@ -1,13 +1,13 @@
 import {basename} from 'node:path';
 import {createInterface,type Key} from 'node:readline';
-import {harnessCatalog,type Harness} from './harnesses/catalog.ts';
-import type {ShareReview} from './share-review.ts';
-import type {SaveOptions} from './image.ts';
-import {clip,displayText,pairs,theme,wrap,type Display,type Pair} from './cli-ui.ts';
-export {displayText} from './cli-ui.ts';
-import type {DiscoveredSession} from './session-discovery.ts';
-import {assertStamp,stamp} from './session-io.ts';
-import {workspaceFilter} from './workspace-mode.ts';
+import {harnessCatalog,type Harness} from '../harnesses/catalog.ts';
+import type {ShareReview} from '../share-review.ts';
+import type {SaveOptions} from '../image.ts';
+import {clip,displayText,pairs,theme,wrap,type Display,type Pair} from '../cli-ui.ts';
+export {displayText} from '../cli-ui.ts';
+import type {DiscoveredSession} from '../session-discovery.ts';
+import {assertStamp,stamp} from '../session-io.ts';
+import {workspaceFilter} from '../workspace-mode.ts';
 
 // Bun can emit separate copies of this module for selection and capture.
 // Keep cancellation recognizable across those copies and SSH error causes.

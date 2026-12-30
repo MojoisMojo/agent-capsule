@@ -2,7 +2,7 @@ import {previousTurnNote,questionsOnlyNote,unansweredNote,missingWorkspaceNote} 
 import {harnessCatalog,isHarness,type Harness} from './harnesses/catalog.ts';
 import {assertGitDestination} from './git-state.ts';
 import {shellWord} from './cli-paths.ts';
-import {byteSize} from './cli-progress.ts';
+import {byteSize} from './cli/progress.ts';
 import {displayText,pairs,theme,type Display,type Pair} from './cli-ui.ts';
 import type {TransferResult} from './ssh.ts';
 import type {StatCacheStats} from './stat-cache.ts';

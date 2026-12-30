@@ -1,10 +1,10 @@
 import {parseArgs} from 'node:util';
 
-import {contentFlags} from './save-options.ts';
-import {commandVerb} from './command-verbs.ts';
-import {checkRecallSelectors,historyFlags,lookupStrings} from './history/options.ts';
-import {numberedFlags} from './history/hosts.ts';
-import {harnessId} from './harnesses/catalog.ts';
+import {contentFlags} from '../save-options.ts';
+import {commandVerb} from '../command-verbs.ts';
+import {checkRecallSelectors,historyFlags,lookupStrings} from '../history/options.ts';
+import {numberedFlags} from '../history/hosts.ts';
+import {harnessId} from '../harnesses/catalog.ts';
 
 export class CliUsageError extends Error {}
 

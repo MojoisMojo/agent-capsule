@@ -1,6 +1,6 @@
-import {theme} from './cli-ui.ts';
-import {byteSize} from './presentation/format.ts';
-import {progressChannel,type ProgressEvent,type Stage} from './progress.ts';
+import {theme} from '../cli-ui.ts';
+import {byteSize} from '../presentation/format.ts';
+import {progressChannel,type ProgressEvent,type Stage} from '../progress.ts';
 
 export {byteSize};
 export const stageNames:Record<Stage,string>={

@@ -1,11 +1,11 @@
-import {version} from '../package.json' with {type:'json'};
-import {clip,displayText,pairs,theme,type Display} from './cli-ui.ts';
+import {version} from '../../package.json' with {type:'json'};
+import {clip,displayText,pairs,theme,type Display} from '../cli-ui.ts';
 // Read the project preview in a short-lived process. A slow network home or a
 // very large history must not hold the initial help screen open.
 import {spawnSync} from 'node:child_process';
-import {hostLocation} from './host-locations.ts';
-import {harnessCatalog, registeredHarnesses} from './harnesses/catalog.ts';
-import {resolveWorkspace, type DiscoveredSession} from './session-discovery.ts';
+import {hostLocation} from '../host-locations.ts';
+import {harnessCatalog, registeredHarnesses} from '../harnesses/catalog.ts';
+import {resolveWorkspace, type DiscoveredSession} from '../session-discovery.ts';
 
 export function welcome() {
   const clients = registeredHarnesses.filter(name => hostLocation(name).detected)

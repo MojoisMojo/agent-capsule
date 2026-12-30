@@ -1,13 +1,13 @@
 import {execFileSync} from 'node:child_process';
-import {executable} from './host-locations.ts';
-import {execCommandSync,probeCommandSync} from './platform/command.ts';
+import {executable} from '../host-locations.ts';
+import {execCommandSync,probeCommandSync} from '../platform/command.ts';
 import {existsSync,readFileSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter,join,resolve} from 'node:path';
-import {terminalAnswer} from './cli-confirm.ts';
-import {name,packageRoot} from './integration-files.ts';
-import {bunInstall,remotePrefix} from './transport/ssh/login.ts';
-import {updateText,type UpdateResult} from './update-notifier.ts';
+import {terminalAnswer} from './confirm.ts';
+import {name,packageRoot} from '../integration-files.ts';
+import {bunInstall,remotePrefix} from '../transport/ssh/login.ts';
+import {updateText,type UpdateResult} from '../update-notifier.ts';
 
 function installLocation(){
   // Skill launchers bind Node by absolute path and can have an empty PATH.

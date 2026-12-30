@@ -1,5 +1,5 @@
 import {Worker} from 'node:worker_threads';
-import {Cancelled} from './cli-confirm.ts';
+import {Cancelled} from './cli/confirm.ts';
 import {clip,type Display} from './cli-ui.ts';
 import {harnessCatalog} from './harnesses/catalog.ts';
 import type {Receipt,RecallProgress} from './history/collect.ts';

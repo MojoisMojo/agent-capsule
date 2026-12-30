@@ -1,9 +1,9 @@
-import {suggestCommand} from './cli-args.ts';
-import {shortUsage} from './cli-help.ts';
-import {displayText,theme} from './cli-ui.ts';
-import {stageNames} from './cli-progress.ts';
-import type {Stage} from './progress.ts';
-import {scrubText} from './paths.ts';
+import {suggestCommand} from './args.ts';
+import {shortUsage} from './help.ts';
+import {displayText,theme} from '../cli-ui.ts';
+import {stageNames} from './progress.ts';
+import type {Stage} from '../progress.ts';
+import {scrubText} from '../paths.ts';
 
 export function errorDetail(error:unknown){
   try{return scrubText(error instanceof Error?error.message:String(error)).text;}
@@ -88,7 +88,7 @@ export function setupError(detail:string){
 export interface ArchiveAttempt {
   path:string;
   saved?:{name:string;image:string};
-  shareReview?:import('./share-review.ts').ShareReview;
+  shareReview?:import('../share-review.ts').ShareReview;
 }
 
 export function errorText(detail:string,stage?:Stage,archive?:ArchiveAttempt,color=false){
