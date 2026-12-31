@@ -1,5 +1,5 @@
 export function checkRecallSelectors(tokens:readonly {kind:string;name?:string}[]){
-  for(const key of ['harness','profile']){
+  for(const key of ['harness','profile','author','list-authors']){
     if(tokens.filter(t=>t.kind==='option' && t.name===key).length>1)
       throw new Error('Use one --'+key+(key==='harness'?' with a comma-separated list.':'.'));
   }

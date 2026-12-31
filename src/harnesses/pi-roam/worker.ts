@@ -141,12 +141,35 @@ export function readWorker(source:Snapshot,main:number,history?:HistoryScan){
   return selected;
 }
 
+function mainHistory(source:Snapshot,main:number,authors?:Map<number,{person:string;name:unknown}>){
+  const lineage=new Set<number>(),imported=new Set<number>();
+  const entries=readWorker(source,main,{lineage,imported,budget:{count:0,bytes:0}});
+  const current=historyPath(entries,imported,authors);
+  return {current,lineage};
+}
+
+// Keep the identity lookup in memory and in the same worker snapshot.
+export function readWorkerInputs(source:Snapshot,main:number){
+  const authors=new Map<number,{person:string;name:unknown}>();
+  const {current}=mainHistory(source,main,authors);
+  const inputs=[];
+  let unattributed=0;
+  for(const line of current.lines){
+    if(line.role!=='user')continue;
+    const author=authors.get(line.entry);
+    if(!author){unattributed++;continue;}
+    const time=line.time;
+    const date=typeof time==='number' && Number.isSafeInteger(time) && time>0 && time<=8.64e15
+      ? 'message' as const : 'unknown' as const;
+    inputs.push({line:{...line,date},...author});
+  }
+  return {inputs,unattributed,partial:current.partial};
+}
+
 // Use one worker snapshot for the complete family. Only the server can
 // nominate conversations. Durable must independently prove the shared root.
 export function readWorkerHistory(source:Snapshot,main:number,candidates:number[]){
-  const lineage=new Set<number>(),imported=new Set<number>();
-  const entries=readWorker(source,main,{lineage,imported,budget:{count:0,bytes:0}});
-  const current=historyPath(entries,imported);
+  const {current,lineage}=mainHistory(source,main);
   const branches:{key:number;path:HistoryPath}[]=[];
   const mainIds=new Set(current.lines.map(line=>line.entry));
   // Roam 1.11 sets forked for subagent registrations. A top-level fork

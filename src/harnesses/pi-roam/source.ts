@@ -2,11 +2,12 @@ import {createHash} from 'node:crypto';
 import {lstatSync,realpathSync} from 'node:fs';
 import {basename,dirname,isAbsolute,join} from 'node:path';
 import {inside} from '../../paths.ts';
+import {historyTitle} from '../../history/messages.ts';
 import {SessionChangedError,stamp} from '../../session-io.ts';
 import {entries} from '../session-files.ts';
-import {serverTables,snapshot,workerTables,type Snapshot} from './chord.ts';
+import {hasWorkspaceNames,serverTables,snapshot,workerTables,type Snapshot} from './chord.ts';
 import {activeTranscript,check,decode,id} from './durable.ts';
-import {readWorker,readWorkerHistory} from './worker.ts';
+import {readWorker,readWorkerHistory,readWorkerInputs} from './worker.ts';
 
 const serverPath=(instance:string)=>join(instance,'server','store.sqlite');
 const sessionPattern=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
@@ -43,7 +44,10 @@ export function listMain(instance:string,history=false){
       WHERE c.agentThing=a.agentThing AND c.conversation=a.main AND c."$v"=1 AND (c.archived=1 OR c.subagent=1))
       AND NOT EXISTS (SELECT 1 FROM "pi.things.store:pi.things.things" t WHERE t.thing=a.agentThing
         AND a."$v"=1 AND t."$v"=1 AND t.kind='pi.sessions.agent' AND t.archivedAt>0)`:'';
-    const rows=db.prepare('SELECT session,main,lastMessageAt FROM "pi.sessions.store:pi.sessions.agents" a'+visible);
+    const title=hasWorkspaceNames(db)?`(SELECT w.name FROM "pi.things.store:pi.things.workspaces" w
+      WHERE w.workspace=a.session AND w.kind='pi.sessions.session' AND w."$v"=1 AND w.archivedAt=0 AND w.archived=0
+      AND typeof(w.name)='text' AND length(CAST(w.name AS BLOB))<=4096)`:'NULL';
+    const rows=db.prepare(`SELECT session,main,lastMessageAt,${title} AS title FROM "pi.sessions.store:pi.sessions.agents" a`+visible);
     for(const row of rows.iterate()){
       if(typeof row.session!=='string' || !sessionPattern.test(row.session))continue;
       // A broken main is diagnosed on discovery without dropping its siblings.
@@ -53,8 +57,9 @@ export function listMain(instance:string,history=false){
         if(history)throw error; // Cannot safely retire an unidentified family.
         key=row.session+'@'+encodeURIComponent(basename(instance))+':unknown';
       }
+      const name=historyTitle(row.title);
       result.push({session:join(instance,'workers',row.session,'store.sqlite'),
-        id:key,modified:Number(row.lastMessageAt)});
+        id:key,modified:Number(row.lastMessageAt),title:name && !/^Capsule [a-f0-9]{12}$/.test(name)?name:undefined});
     }
     return result;
   });
@@ -169,4 +174,9 @@ export function readRoamHistory(path:string){
     return {...result,partial:before.partial || result.partial};
   });
   return {id,workspace,...value};
+}
+
+export function readRoamInputs(path:string){
+  const {id,value}=readStable(path,false,undefined,(source,before)=>readWorkerInputs(source,before.main));
+  return {id,...value};
 }

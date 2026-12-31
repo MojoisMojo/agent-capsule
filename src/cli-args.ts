@@ -56,6 +56,7 @@ export function validateFlags(command:string,argument:string|undefined,tokens:Re
   if(command==='recall'&&!argument&&!has('list-hosts')){
     allowed=[...flags.recall,'harness','profile'];
     if(!has('index')&&!has('output')&&!has('on-conflict'))allowed.push('web-range');
+    if(has('author')||has('list-authors'))allowed=['local','harness','author','list-authors'];
   }
   if(command==='recall'&&has('safari')&&!argument)allowed=['safari','web-range','harness'];
   else if(command==='recall'&&argument==='diagnose-web')allowed=[];
@@ -85,6 +86,8 @@ function cliOptions(){
   const options: NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']> = { help: { type: 'boolean',short:'h' }, watch: { type: 'boolean' }, sandbox: {type:'boolean'}, 'force-unknown':{type:'boolean'}, 'estimate-cas':{type:'boolean'}, 'no-tool-rewrite':{type:'boolean'}, all:{type:'boolean',short:'a'} };
   for(const key of ['report','log','latest','next','check','skills','dsh-desktop','pi','pi-roam','antigravity','include-ephemeral','strict-symlinks','prune-incoming','dry-run','here','in-place','isolated-state','pick','strict-single','verify-all','no-stat-cache','allow-active-caller-turn'])options[key]={type:'boolean'};
   options.profile={type:'string'};
+  options.author={type:'string'};
+  options['list-authors']={type:'boolean'};
   options.local={type:'boolean'};
   options['list-hosts']={type:'boolean'};
   options['all-hosts']={type:'boolean'};

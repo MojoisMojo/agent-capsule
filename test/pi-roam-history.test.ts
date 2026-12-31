@@ -16,14 +16,163 @@ function localCli({root,home,pis,project}:ReturnType<typeof fixture>){
   const state=join(home,'.capsule');
   const env={HOME:home,USERPROFILE:home,CAPSULE_HOME:state,CAPSULE_PI_ROAM_HOME:pis,
     CAPSULE_NO_UPDATE_CHECK:'1',PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,TEMP:root,TMP:root,TMPDIR:root};
+  const invoke=(...args:string[])=>spawnSync('node',[join(import.meta.dir,'../lib/cli.js'),...args,'--json'],
+    {cwd:project,env,encoding:'utf8',timeout:15000});
   const run=(...args:string[])=>{
-    const child=spawnSync('node',[join(import.meta.dir,'../lib/cli.js'),...args,'--json'],
-      {cwd:project,env,encoding:'utf8',timeout:15000});
+    const child=invoke(...args);
     expect(child.status,child.stderr).toBe(0);
     return JSON.parse(child.stdout);
   };
-  return {run,state};
+  return {run,state,invoke};
 }
+
+const roamOnly=['recall','--local','--harness','pi-roam'];
+function authored(person:unknown,text:string,name='same nickname',timestamp:number|null=Date.UTC(2026,2,2)){
+  return {kind:'pi.harness.input',data:{author:{kind:'person',person,name},chat:1,mentions:[{blocks:1}]},
+    model:[{role:'user',timestamp,content:['hidden sender','hidden digest',text,'hidden expansion'].map(text=>({type:'text',text}))}]};
+}
+
+test('a sole Roam speaker does not inherit unattributed inputs in a personal Recap',()=>{
+  const f=fixture(),w=f.worker,{run,state}=localCli(f);
+  w.append(20,10,{kind:'pi.reset',head:20});
+  w.append(21,10,{kind:'pi.user',model:[{role:'user',timestamp:Date.UTC(2026,2,1),content:'unverified'}]});
+  w.append(22,10,w.answer('private reply'));
+  w.append(23,10,authored('only-person','my prompt'));
+  w.append(24,10,w.answer('private reply'));
+  const list=run(...roamOnly,'--list-authors');
+  expect(list.authors).toHaveLength(1);
+  expect(list.authors[0]).toMatchObject({messages:1,sessions:1,undated:0});
+  expect(list.unattributed).toBe(1);
+  const receipt=run(...roamOnly,'--author',list.authors[0].id);
+  expect(receipt).toMatchObject({status:'complete',unattributed:1});
+  expect(receipt.sources[0].clients['pi-roam']).toMatchObject({messages:1,sessions:1});
+  const manifest=JSON.parse(readFileSync(join(receipt.directory,'manifest.json'),'utf8'));
+  const row=JSON.parse(readFileSync(join(receipt.directory,manifest.sessions[0].path),'utf8'));
+  expect(row).toMatchObject({role:'user',text:'my prompt'});
+  expect(readFileSync(join(receipt.directory,'index.sqlite'),'utf8')).not.toMatch(/unverified|private reply|only-person/);
+  expect(existsSync(join(state,'history'))).toBe(false);
+});
+
+test('Pi Roam filters individual main inputs before writing a separate Recap index for each author',()=>{
+  const f=fixture(),w=f.worker,{run,state}=localCli(f);
+  f.server.put('pi.things.workspaces',{workspace:'sample',kind:'pi.sessions.session',name:'hidden shared title'});
+  w.append(20,10,{kind:'pi.reset',head:20});
+  for(const [i,person] of ['secret-A','secret-B','secret-A'].entries()){
+    w.append(21+2*i,10,authored(person,'request '+(i+1)));
+    w.append(22+2*i,10,w.answer('hidden answer'));
+  }
+  w.fork(60,{conversationId:10,at:22});
+  w.append(63,60,authored('secret-A','hidden alternate'));
+  const second=f.addSession('second');
+  second.append(14,10,authored('secret-A','undated request','renamed',null));
+  const list=run(...roamOnly,'--list-authors');
+  expect(existsSync(join(state,'history'))).toBe(false);
+  expect(JSON.stringify(list)).not.toMatch(/secret-|request|hidden/);
+  expect(list.authors).toHaveLength(2);
+  const [a,b]=list.authors;
+  expect(a).toMatchObject({sessions:2,messages:3,undated:1});
+  expect(b).toMatchObject({sessions:1,messages:1,undated:0,name:'same nickname'});
+  expect(a.id).not.toBe(b.id);
+  const all=run(...roamOnly);
+  expect(run('history','request 2','--harness','pi-roam').items[0].title).toBe('hidden shared title');
+  const original=readFileSync(join(all.directory,'manifest.json'));
+  const first=run(...roamOnly,'--author',a.id),other=run(...roamOnly,'--author',b.id);
+  expect(first.warnings[0]).toMatch(/无法验证当前用户身份|cannot verify account ownership/);
+  expect(new Set([all.directory,first.directory,other.directory]).size).toBe(3);
+  expect(first.sources[0].clients['pi-roam']).toMatchObject({sessions:2,messages:3});
+  expect(other.sources[0].clients['pi-roam']).toMatchObject({sessions:1,messages:1});
+  for(const [receipt,expected,excluded] of [[first,['request 1','request 3','undated request'],/request 2/],
+      [other,['request 2'],/request [13]|undated request/]] as const){
+    const manifest=JSON.parse(readFileSync(join(receipt.directory,'manifest.json'),'utf8'));
+    const rows=manifest.sessions.flatMap((s:Entry)=>readFileSync(join(receipt.directory,s.path),'utf8')
+      .trim().split('\n').map(line=>JSON.parse(line)));
+    expect(rows.map((r:{text:string})=>r.text).sort()).toEqual(expected);
+    for(const row of rows){
+      expect(row).toMatchObject({role:'user',roam:{speaker:'unknown',audience:'unknown',origin:'native'}});
+      if(row.text==='undated request')expect(row.time).toBeNull();
+    }
+    const serialized=JSON.stringify([receipt,manifest,rows])+readFileSync(join(receipt.directory,'index.sqlite'),'utf8');
+    expect(serialized).not.toContain('hidden shared title');
+    expect(serialized).not.toMatch(/secret-|hidden|same nickname|renamed|final answer/);
+    expect(serialized).not.toMatch(excluded);
+  }
+  expect(readFileSync(join(all.directory,'manifest.json'))).toEqual(original);
+  expect(run('history','request 2','--harness','pi-roam').items).toHaveLength(1);
+  const otherInstance=fixture();
+  otherInstance.worker.append(14,10,authored('secret-A','elsewhere'));
+  expect(localCli(otherInstance).run(...roamOnly,'--list-authors').authors[0].id).not.toBe(a.id);
+},30000);
+
+test('Roam selection excludes copies, uncertain edits and unknown authors, and never reuses busy sessions',()=>{
+  const f=fixture(),w=f.worker,{run,invoke}=localCli(f);
+  w.append(14,10,authored('person-A','superseded'));
+  w.append(20,10,{kind:'pi.context-edit',edits:[{target:14,action:'replace',messages:authored('person-A','replacement').model}]});
+  w.append(21,10,{kind:marker,data:{key:'b'.repeat(64)}});
+  w.append(22,10,authored('person-A','imported copy'));
+  w.db.exec('UPDATE "pi.harness.durable:entries" SET commit_seq=21 WHERE id=22');
+  w.append(23,10,authored(undefined,'missing person'));
+  w.append(24,10,authored('  ','blank person'));
+  w.append(25,10,authored('person-A','eligible'));
+  w.append(26,10,w.answer('reply'));
+  for(const [i,kind] of ['agent','plugin','subagent','conversation'].entries()){
+    const automated=authored('person-A','automated');
+    automated.data.author.kind=kind;
+    w.append(27+i*2,10,automated);
+    w.append(28+i*2,10,w.answer('reply'));
+  }
+  expect(()=>readMain(w.path,true)).toThrow('unsupported non-person input');
+  const list=run(...roamOnly,'--list-authors');
+  expect(list.authors).toHaveLength(1);
+  expect(list.authors[0].messages).toBe(1);
+  expect(list.unattributed).toBe(10);
+  const args=[...roamOnly,'--author',list.authors[0].id];
+  const first=run(...args);
+  expect(first.sources[0].clients['pi-roam'].messages).toBe(1);
+  f.server.db.exec('UPDATE "pi.sessions.store:pi.sessions.agents" SET busy=1');
+  const busy=invoke(...args);
+  expect(busy.status).toBe(1);
+  const receipt=JSON.parse(busy.stdout);
+  expect(receipt.directory).not.toBe(first.directory);
+  expect(receipt.status).toBe('failed');
+  expect(receipt.sources[0].issues['unreadable-session']).toBe(1);
+  expect(receipt.sources[0].clients['pi-roam'].messages).toBe(0);
+},30000);
+
+test('speaker selection drops inputs before reset and refuses a copied provider or an untrusted date',()=>{
+  const f=fixture(),w=f.worker,{run}=localCli(f);
+  w.append(20,10,authored('same-person','discarded'));
+  w.append(21,10,{kind:'pi.reset',head:21});
+  for(const [i,field] of [{provider:'capsule'},{model:'imported-text'}].entries()){
+    const input=authored('same-person','copied');
+    Object.assign(input.model[0],field);
+    w.append(22+i*2,10,input);
+    w.append(23+i*2,10,w.answer('reply'));
+  }
+  w.append(26,10,authored('same-person','visible','name\nwith\u202e controls',-1));
+  w.append(27,10,w.answer('reply'));
+  const list=run(...roamOnly,'--list-authors');
+  expect(list.authors).toHaveLength(1);
+  expect(list.authors[0]).toMatchObject({messages:1,undated:1,name:'name with controls'});
+  const result=run(...roamOnly,'--author',list.authors[0].id);
+  const manifest=JSON.parse(readFileSync(join(result.directory,'manifest.json'),'utf8'));
+  const line=JSON.parse(readFileSync(join(result.directory,manifest.sessions[0].path),'utf8'));
+  expect(line).toMatchObject({text:'visible',time:null,roam:{date:'unknown'}});
+});
+
+test('invalid author requests never fall back to unfiltered recall',()=>{
+  const f=fixture(),{state,invoke}=localCli(f);
+  const id='a'.repeat(24);
+  for(const args of [['recall','--list-authors'],['recall','--local','--harness','pi,pi-roam','--author',id],
+    [...roamOnly,'--author='],[...roamOnly,'--author','some-name'],[...roamOnly,'--author',id,'--list-authors'],
+    [...roamOnly,'--author',id,'--author',id],[...roamOnly,'--host','peer','--list-authors'],
+    [...roamOnly,'--author',id,'--index'],['recall','export','--harness','pi-roam','--author',id]]){
+    expect(invoke(...args).status,args.join(' ')).toBe(1);
+  }
+  const missing=invoke(...roamOnly,'--author',id);
+  expect(missing.status).toBe(1);
+  expect(JSON.parse(missing.stdout).sources[0].issues['no-visible-text']).toBe(1);
+  expect(existsSync(join(state,'history'))).toBe(false);
+},30000);
 
 test('Pi Roam is a local opt-in and cannot expand automatic, archive or remote reads',()=>{
   const f=fixture(),{worker,server}=f,{run,state}=localCli(f);
@@ -53,6 +202,24 @@ test('Pi Roam is a local opt-in and cannot expand automatic, archive or remote r
   expect(existsSync(join(state,'store'))).toBe(false);
   expect(seq()).toEqual(original);
   expect(readMain(worker.path,true)).toEqual(before);
+},30000);
+
+test('Roam History keeps sidebar names in the private index and uses visible prompts for older imports',()=>{
+  const f=fixture(),{server}=f,{run}=localCli(f);
+  const rename=(name:string)=>server.put('pi.things.workspaces',{workspace:'sample',kind:'pi.sessions.session',name});
+  const scan=()=>run('recall','--local','--harness','pi-roam');
+  const hit=()=>run('history','question sample','--harness','pi-roam').items[0];
+  rename('Weekend\nplan  Bearer '+'x'.repeat(24));
+  const receipt=scan(),before=hit();
+  expect(before.title).toBe('Weekend plan [REDACTED]');
+  expect(readFileSync(join(receipt.directory,'manifest.json'),'utf8')).not.toContain('Weekend');
+  expect(readFileSync(join(receipt.directory,before.path),'utf8')).not.toContain('Weekend');
+  rename('Capsule 0123456789ab');
+  scan();
+  expect(hit()).toMatchObject({id:before.id,title:'excluded-before-summary'});
+  server.db.exec('DROP TABLE "pi.things.store:pi.things.workspaces"');
+  expect(scan().status).toBe('complete');
+  expect(hit().title).toBe('excluded-before-summary');
 },30000);
 
 test('explicit local clients share a Roam snapshot and refresh only the selected histories',()=>{

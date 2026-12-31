@@ -33,6 +33,7 @@ import {terminal,displayText,type Display} from './cli-ui.ts';
 import {renderMainHelp,commandHelp} from './cli-help.ts';
 import {collectHistory,historyText,recoverInterruptedHistory} from './history/collect.ts';
 import {collectLocalRoam} from './history/local.ts';
+import {recallRoamAuthor,roamAuthorText} from './history/roam-authors.ts';
 import {historyOutput} from './history/search.ts';
 import {sshSources} from './history/ssh.ts';
 import {transferHistory,transferText} from './history/transfer.ts';
@@ -155,6 +156,15 @@ try {
     process.exit(0);
   }
   if(command==='recall'){
+    if(values.author!==undefined || values['list-authors']){
+      const author=optional('author');
+      if(positionals.length!==1 || !values.local || values.harness!=='pi-roam' ||
+        values['list-authors'] && author!==undefined || author!==undefined && !/^[0-9a-f]{24}$/.test(author))
+        throw new CliUsageError('Use cap recall --local --harness pi-roam --list-authors, then --author <id> with one listed ID.');
+      const result=await recallRoamAuthor(author);
+      await printOutput(values.json?JSON.stringify(result):roamAuthorText(result));
+      process.exit(result.status==='failed'?1:0);
+    }
     if(argument==='diagnose-web'){
       if(positionals.length!==2)throw new CliUsageError('Usage: cap recall diagnose-web [--json]');
       const browser=await launchBrowser(defaultWebClients,'diagnose');

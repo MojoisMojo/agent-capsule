@@ -1,4 +1,5 @@
 import {harnessHome} from '../harnesses/catalog.ts';
+import {sessionTitle} from '../desktop-text.ts';
 import {listMain,locator,readRoamHistory} from '../harnesses/pi-roam/source.ts';
 import type {HistoryPath} from '../harnesses/pi-roam/durable.ts';
 import {roamTarget} from '../harnesses/pi-roam/target.ts';
@@ -6,7 +7,7 @@ import {SessionChangedError} from '../session-io.ts';
 import {collectHistory,type Source} from './collect.ts';
 import type {collectionSelection} from './harness-scope.ts';
 import type {SourceResult} from './read.ts';
-import {digest,projectLabel,Transcript} from './messages.ts';
+import {digest,historyTitle,projectLabel,Transcript} from './messages.ts';
 
 // Explicit profile scans never participate in default collection or SSH.
 export function collectLocalRoam(selection:ReturnType<typeof collectionSelection>,workspace=process.cwd()){
@@ -14,10 +15,15 @@ export function collectLocalRoam(selection:ReturnType<typeof collectionSelection
   return collectHistory([],undefined,roamHistorySource(),workspace,selection.native,undefined,selection.office);
 }
 
-export function roamHistorySource(env=process.env):Source{
+export function roamProfile(env=process.env){
   const harness='pi-roam';
   const {instance}=roamTarget(harnessHome(harness,env),env);
-  const profile=digest(harness,instance);
+  return {instance,profile:digest(harness,instance)};
+}
+
+export function roamHistorySource(env=process.env):Source{
+  const harness='pi-roam';
+  const {instance,profile}=roamProfile(env);
   return {name:'local',profiles:new Map([[harness,profile]]),*read():Generator<SourceResult>{
     let mains;
     try{mains=listMain(instance,true);}
@@ -37,7 +43,11 @@ export function roamHistorySource(env=process.env):Source{
           if(!side && result.partial)out.gaps.add('unsupported');
           return {messages:[...out.messages.values()],gaps:[...out.gaps]};
         }
-        const current={harness,id,profile,...visible(result.current),...(project?{project}:{})} as const;
+        const primary=visible(result.current);
+        // Earlier Capsule imports have a recovery label. Fall back to the
+        // first visible main prompt after resets and edits, never a summary.
+        const title=main.title??historyTitle(sessionTitle(primary.messages.find(row=>row.role==='user')?.text));
+        const current={harness,id,profile,...primary,...(project?{project}:{}),...(title?{title}:{})} as const;
         let published=current.messages.length>0;
         if(published)yield current;
         for(const {key,path} of result.branches){

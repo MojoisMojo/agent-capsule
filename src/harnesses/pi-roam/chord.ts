@@ -11,6 +11,7 @@ export const serverTables={
   'pi.sessions.store:pi.sessions.settings':'adb6bce1d54b1ada',
   'pi.things.store:pi.things.things':'5a0117d080443469',
 };
+const workspaceTables={'pi.things.store:pi.things.workspaces':'202989c28acce0e9'};
 export const workerTables={
   'pi.harness.durable:conversations':'1fc99af4a75bcba7',
   'pi.harness.durable:entries':'850d7550058d07c9',
@@ -60,6 +61,12 @@ function validate(db:DatabaseSync,tables:typeof serverTables|typeof workerTables
       retired_at:int,meta:str,revision:int,version:int,fingerprint:str,host:str},['id']);
     physical(db,'chord_revisions',{document_id:int,seq:int,kind:str,version:int,content:str},['document_id','seq']);
   }
+  validateTables(db,tables);
+  return {seq:meta.last_seq,next:meta.next_id};
+}
+
+function validateTables(db:DatabaseSync,tables:Record<string,string>){
+  const int='INTEGER',str='TEXT';
   const lookup=db.prepare('SELECT definition FROM chord_tables WHERE name=?');
   for(const [name,expected] of Object.entries(tables)){
     const row=lookup.get(name);
@@ -76,7 +83,13 @@ function validate(db:DatabaseSync,tables:typeof serverTables|typeof workerTables
     }
     physical(db,name,columns,def.key as string[]);
   }
-  return {seq:meta.last_seq,next:meta.next_id};
+}
+
+// Sidebar names are optional display metadata. Older stores can still
+// provide the transcript if the workspace table is absent or has changed.
+export function hasWorkspaceNames(db:DatabaseSync){
+  try{validateTables(db,workspaceTables);return true;}
+  catch{return false;}
 }
 
 export type Snapshot={db:DatabaseSync;seq:number;next:number;identity:string};

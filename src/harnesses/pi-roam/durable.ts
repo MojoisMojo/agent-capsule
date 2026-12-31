@@ -50,9 +50,13 @@ function parts(message:RecordValue){
 
 // Roam inputDraft puts the sender and optional shared chat digest before
 // the author's words, followed by one expansion per mention. Only take said.
-function said(entry:RecordValue,content:RecordValue[]){
+function said(entry:RecordValue,content:RecordValue[],selectingPeople:boolean){
   const data=object(entry.data);
-  check(object(data.author).kind==='person','unsupported non-person input');
+  const kind=object(data.author).kind;
+  // Only the speaker scan can pass through known automated turns to check
+  // the boundary. Automated senders are never eligible for attribution.
+  check(kind==='person' || selectingPeople && typeof kind==='string' && ['agent','subagent','conversation','plugin'].includes(kind),
+    'unsupported non-person input');
   const mentions=data.mentions??[];
   check(Array.isArray(mentions));
   let extra=0;
@@ -89,17 +93,21 @@ export function activeTranscript(entries:RecordValue[]):Transcript {
 
 // History is a separate projection. It never produces a portable transcript,
 // a summary or workspace evidence for save/load.
-export function historyPath(entries:RecordValue[],imported:Set<number>):HistoryPath {
+type Authors=Map<number,{person:string;name:unknown}>;
+export function historyPath(entries:RecordValue[],imported:Set<number>,authors?:Authors):HistoryPath {
   const history:HistoryPath={lines:[],edits:new Map(),partial:false};
-  project(entries,history);
+  project(entries,history,authors);
   // Validate the active tool boundary independently. An empty reset or
   // complete omission must be able to retire a previous History snapshot.
-  if(history.lines.length)project(entries,'verify');
-  for(const line of history.lines)if(imported.has(line.entry))line.time=null;
+  if(history.lines.length)project(entries,'verify',authors);
+  for(const line of history.lines)if(imported.has(line.entry)){
+    line.time=null;
+    authors?.delete(line.entry);
+  }
   return history;
 }
 
-function project(entries:RecordValue[],mode:'capture'|'verify'|HistoryPath):Transcript {
+function project(entries:RecordValue[],mode:'capture'|'verify'|HistoryPath,authors?:Authors):Transcript {
   const history=typeof mode==='object'?mode:undefined;
   const index=new Map<number,number>();
   let start=0,reset=0,marker:RecordValue|undefined;
@@ -173,7 +181,7 @@ function project(entries:RecordValue[],mode:'capture'|'verify'|HistoryPath):Tran
       }
       omittedReply=false;
       const blocks=parts(message);
-      const visible=entry.kind==='pi.harness.input'?said(entry,blocks):blocks;
+      const visible=entry.kind==='pi.harness.input'?said(entry,blocks,!!authors):blocks;
       const content:RecordValue[]=[];
       const summary=entry.kind==='pi.compaction' || entry.kind==='pi.reset';
       if(role==='user' && !summary){turn++;answered=false;}
@@ -199,8 +207,16 @@ function project(entries:RecordValue[],mode:'capture'|'verify'|HistoryPath):Tran
       // boundary check only, never a blank History line or portable input.
       if(content.length || mode==='verify' && role==='user'){
         if(!history)result.messages.push({role,content,...(summary?{capsuleCompactionContext:true}:{})});
-        else if(!summary && (role==='user'||role==='assistant'))
+        else if(!summary && (role==='user'||role==='assistant')){
+          // Only the original authored text can be linked to this person.
+          if(authors && entry.kind==='pi.harness.input' && !replacement &&
+            message.provider!=='capsule' && message.model!=='imported-text'){
+            const {kind,person,name}=object(object(entry.data).author);
+            if(kind==='person' && typeof person==='string' && person.trim())
+              authors.set(id(entry.id),{person,name});
+          }
           history.lines.push({entry:id(entry.id),index,role,content,time:message.timestamp});
+        }
       }
     }
   }
