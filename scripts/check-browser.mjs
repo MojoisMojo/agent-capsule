@@ -110,6 +110,16 @@ try{
     }
     throw Error('Timeout: '+condition+'\n'+await page.evaluate('document.body.innerText'));
   };
+  const switchLanguage=async(page,to)=>{
+    const result=await page.evaluate(`(()=>{
+      const button=document.getElementById("language");
+      if(!button?.getClientRects().length)throw Error("Language button not visible");
+      const before=button.innerText.trim();
+      button.click();
+      return [before,button.innerText.trim(),document.documentElement.lang.split("-")[0]];
+    })()`);
+    assert.deepEqual(result,to==='zh'?['中文','English','zh']:['English','中文','en']);
+  };
   // The test opens each URL in its own isolated Chrome profile. Model a
   // desktop for the receiver without dispatching URLs to a system browser.
   const desktop={HOME:root,DISPLAY:':fixture',PATH:root};
@@ -177,6 +187,10 @@ try{
   writeFileSync(ticketManifest,JSON.stringify(ticket));
   const job=await createPage(launch.url);
   await waitFor(job,'document.getElementById("install")?.hidden===false');
+  await switchLanguage(job,'zh');
+  assert.match(await job.evaluate('document.getElementById("install").innerText'),/开发者模式|开发人员模式/);
+  assert.match(await job.evaluate('document.getElementById("exports").innerText'),/已包含所有活动数据/);
+  await switchLanguage(job,'en');
   assert.match(await job.evaluate('document.getElementById("address").textContent'),/^(chrome|edge):\/\/extensions\/$/);
   const steps=await job.evaluate('Array.from(document.querySelectorAll("#install ol > li"), li => li.innerText)');
   assert.match(steps[0],/extensions\//);
@@ -201,6 +215,10 @@ try{
   const initialTabs=await workTabs();
   assert.equal(initialTabs.length,1);
   await waitFor(job,'document.getElementById("state")?.textContent.includes("Scanning sidebar · Gemini")',220);
+  await switchLanguage(job,'zh');
+  assert.equal(await job.evaluate('document.getElementById("stop").innerText'),'停止收集');
+  assert.match(await job.evaluate('document.querySelector("main > p").innerText'),/侧栏可见的全部会话/);
+  await switchLanguage(job,'en');
   assert.deepEqual(await workTabs(),initialTabs);
   assert.ok((await job.evaluate('document.querySelector("header small").textContent')).endsWith("v"+ticket.version));
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/1 new/);
@@ -208,6 +226,10 @@ try{
   assert.match(await job.evaluate('document.querySelector("main > p").textContent'),/All visible chats/);
   await waitFor(job,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',450);
   assert.deepEqual(await workTabs(),[],'no Capsule work tab may remain after either sidebar was slow');
+  await switchLanguage(job,'zh');
+  assert.match(await job.evaluate('document.getElementById("receipt").innerText'),/新增 2/);
+  assert.match(await job.evaluate('document.getElementById("exports").innerText'),/导入 ZIP · ChatGPT/);
+  await switchLanguage(job,'en');
   assert.match(await job.evaluate('document.getElementById("receipt").textContent'),/2 new/);
   assert.equal(await job.evaluate('document.getElementById("sources").hidden'),true);
   assert.equal(await job.evaluate('document.getElementById("sidebarLog").download'),'capsule-sidebar.json');
@@ -299,10 +321,16 @@ try{
   assert.ok(await doubaoPage.evaluate('document.getElementById("start").disabled'));
   assert.deepEqual(await workTabs(),[]);
   assert.equal(pages.length,0);
-  await doubaoPage.evaluate('document.querySelector("#sites input[value=doubao-web]").click();document.getElementById("start").click()');
+  await doubaoPage.evaluate('document.querySelector("#sites input[value=doubao-web]").click()');
+  await switchLanguage(doubaoPage,'zh');
+  assert.deepEqual(await doubaoPage.evaluate('Array.from(document.querySelectorAll("#sites input:checked"),el=>el.value)'),['doubao-web']);
+  assert.equal(await doubaoPage.evaluate('document.getElementById("start").innerText'),'开始收集');
+  await doubaoPage.evaluate('document.getElementById("start").click()');
   await waitFor(doubaoPage,'location.pathname==="/auto.html" && document.getElementById("stop")?.hidden===true',400);
   await waitFor(doubaoPage,'!!document.getElementById("sidebarLog")',300);
-  assert.match(await doubaoPage.evaluate('document.querySelector("main > p").textContent'),/^Doubao ·/);
+  assert.match(await doubaoPage.evaluate('document.querySelector("main > p").innerText'),/^豆包 ·/);
+  await switchLanguage(doubaoPage,'en');
+  assert.match(await doubaoPage.evaluate('document.querySelector("main > p").innerText'),/^Doubao ·/);
   assert.deepEqual(pages,[Number.MAX_SAFE_INTEGER,2]);
   assert.equal(await doubaoPage.evaluate('document.getElementById("found").textContent'),'1');
   assert.equal(await doubaoPage.evaluate('document.querySelectorAll("#dates a,#exports input").length'),0);
@@ -731,6 +759,10 @@ try{
   assert.equal(freshId,jobId);
   await waitFor(permission,'document.getElementById("authorize")?.hidden===false');
   await waitFor(permission,'!document.hidden',25);
+  await switchLanguage(permission,'zh');
+  assert.equal(await permission.evaluate('document.getElementById("authorize").innerText'),'授予网站访问权限');
+  assert.match(await permission.evaluate('document.querySelector("main > p").innerText'),/请授权访问所选网站/);
+  await switchLanguage(permission,'en');
   assert.match(await permission.evaluate('document.querySelector("main > p").textContent'),/All visible chats/);
   assert.equal(await permission.evaluate('document.getElementById("run").hidden'),true);
   await send('Target.closeTarget',{targetId:manager.targetId});

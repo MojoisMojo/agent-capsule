@@ -3,13 +3,13 @@ import {claimReceiver} from "./receiver.js";
 import {watchRevisions} from "./revisions.js";
 import {sidebarLog, doubaoCounts} from "./sidebar-log.js";
 import {installDoubaoSidebar} from "./doubao.js";
-import {guarded, cooldown, limitNotice} from "./limits.js";
+import {guarded, cooldown, pauseMessage} from "./limits.js";
 import {sitePace, pacedRead, waitUntil} from "./pacing.js";
 import {signInStatus} from "./sign-in.js";
 import {visitGemini} from "./gemini.js";
 import {probeChat, readChat, listChats, followChatLink, needsVerification, inspectLayout, layoutSummary} from "./capture.js";
 
-import {field, t, services, controls, chosen, accessFor, updateRange} from "./controls.js";
+import {field, text, siteName, services, controls, chosen, accessFor, updateRange} from "./controls.js";
 import {scopeFilter, checkpointKey, checkpoint, commitCheckpoint, savePartial} from "./scope.js";
 
 const [sourceId, nonce] = location.hash.slice(1).split(".");
@@ -21,7 +21,7 @@ const existing = source ? await chrome.tabs.get(source).catch(() => null) : null
 const collectorVersion = await fetch(chrome.runtime.getURL("manifest.json"),{cache:"no-store"})
   .then(response=>response.json()).then(manifest=>manifest.version).catch(()=>chrome.runtime.getManifest().version);
 const current = controls(existing);
-document.querySelector("header small").textContent += " · v" + collectorVersion;
+text(document.querySelector("header small"), t => t("Local history", "本机历史") + " · v" + collectorVersion);
 if (current) {
   const path = new URL(existing.url).pathname;
   const saved = current.id === "doubao-web" ? /^\/chat\/(?:bot\/chat\/)?\d{1,32}\/?$/ :
@@ -30,16 +30,16 @@ if (current) {
   if (saved.test(path)) current.home = current.site + path;
 }
 field("command").textContent = "cap setup --browser " + chrome.runtime.id;
-const state = value => field("state").textContent = value;
+const state = (...message) => text(field("state"), ...message);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const native = data => chrome.runtime.sendNativeMessage("com.agentcapsule.history", data);
 const fileURLs = [];
 const maxIdleCooldown = 15000;
 let active, granted = await chrome.permissions.getAll();
 
-function warn(message) {
+function warn(...message) {
   const p = document.createElement("p");
-  p.textContent = message;
+  text(p, ...message);
   field("warnings").append(p);
 }
 
@@ -101,7 +101,7 @@ async function visit(run, url, read, fromSidebar = false) {
   if (!run.stop && run.tab === id) return read(id);
 }
 
-const verificationNotice = t("Complete site verification in the work window. Collection will resume automatically.",
+const verificationNotice = t => t("Complete site verification in the work window. Collection will resume automatically.",
   "请在工作窗口完成网站验证，完成后会自动继续。");
 async function verifying(run, id) {
   const waiting = await inject(id, needsVerification).catch(() => false);
@@ -120,17 +120,17 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg.type === "capsule-sidebar" || msg.type === "capsule-progress") run.progressTick?.(msg.count);
   if (msg.type === "capsule-sidebar-page" && run.scanningDoubao) {
     run.progressTick?.(msg.pages,"pages");
-    state(t("Checking the Doubao chat list · Page ","正在核对豆包会话列表 · 第 ") + msg.pages + t(""," 页"));
+    state(t => t("Checking the Doubao chat list · Page ","正在核对豆包会话列表 · 第 ") + msg.pages + t(""," 页"));
   }
   if (msg.type === "capsule-sidebar") {
     field("found").textContent = run.found + msg.count;
     run.log?.sample(msg.sample,msg.count);
     if (msg.sample?.background) {
-      state(t("Keep the work window visible to load older chats.",
-        "请让工作窗口保持可见，以便加载更早的会话。"));
-    } else state(run.loading + " · " + msg.count + t(" chats found"," 个会话"));
+      state("Keep the work window visible to load older chats.",
+        "请让工作窗口保持可见，以便加载更早的会话。");
+    } else state(t => run.loading(t) + " · " + msg.count + t(" chats found"," 个会话"));
   }
-  if (msg.type === "capsule-progress") state((run.expanding || run.loading) + " · " + msg.count + t(" messages loaded", " 条已加载"));
+  if (msg.type === "capsule-progress") state(t => (run.expanding || run.loading)(t) + " · " + msg.count + t(" messages loaded", " 条已加载"));
   respond(!run.stop && run.tab === run.reading);
 });
 
@@ -165,7 +165,7 @@ function stop() {
   active.stop = true;
   active.controller?.abort();
   field("stop").disabled = true;
-  state(t("Stopping…", "正在停止…"));
+  state("Stopping…", "正在停止…");
   closeTab(active);
   active.closing = closeWaitingTabs(active);
 }
@@ -183,8 +183,8 @@ async function chooseChatGPTTab(run, worker) {
   const ready = target && await inject(target.id,listChats,[null,null,false,null,"diagnose"]).catch(() => null);
   if (run.stop || run.tab !== worker) return;
   if (!ready?.hasSidebar) {
-    state(t("Leave one signed-in ChatGPT tab with the sidebar open, then try again.",
-      "请只保留一个已登录且展开侧栏的 ChatGPT 标签页，再点一次。"));
+    state("Leave one signed-in ChatGPT tab with the sidebar open, then try again.",
+      "请只保留一个已登录且展开侧栏的 ChatGPT 标签页，再点一次。");
     return;
   }
   run.userTab = run.reading = run.tab = target.id;
@@ -209,7 +209,6 @@ async function discover(run, service, refresh, resume) {
     run.reading = id;
     const start = Date.now();
     let readySince = start, prompted = false, signedOut = false;
-    run.loading = t("Finding chats…", "正在查找…") + " · " + service.name;
     const expected = account(new URL(service.home).pathname);
     const canChoose = !run.diagnose && service.id === "chatgpt";
     const mode = run.diagnose ? "diagnose" : "collect";
@@ -253,7 +252,7 @@ async function discover(run, service, refresh, resume) {
         if (visible?.site === service.site && visible.count) {
           run.scanningDoubao = service.id === "doubao-web";
           if (run.scanningDoubao) await inject(id,installDoubaoSidebar);
-          run.loading = t("Scanning sidebar · ", "正在翻阅侧栏 · ") + service.name;
+          run.loading = t => t("Scanning sidebar · ", "正在翻阅侧栏 · ") + siteName(service, t);
           state(run.loading);
           return guarded(id, listChats, [run.id, service.site + url.pathname.replace(/\/$/, ""),false,null,mode]);
         }
@@ -261,7 +260,7 @@ async function discover(run, service, refresh, resume) {
       // A slow or empty sidebar is not evidence of a signed-out session.
       if (Date.now() - readySince > 8000 && !prompted) {
         prompted = true;
-        state(t("Waiting for the sidebar · ", "正在等待侧栏加载 · ") + service.name);
+        state(t => t("Waiting for the sidebar · ", "正在等待侧栏加载 · ") + siteName(service, t));
         await chrome.windows.update(run.window, {focused:true});
       }
       if (prompted && !run.diagnose) refresh();
@@ -343,7 +342,7 @@ async function readOne(run, item, refresh) {
 // the private URL, and the page can contain arbitrary account details.
 function skipped(run, service, error) {
   run.missed++;
-  const reasons = {
+  const reasons = t => ({
     page:t("Redirected to a different chat or page", "网址已跳转，未能确认是同一会话"),
     access:t("The browser could not read the tab. Check site access", "浏览器无法读取页面，请检查网站授权"),
     loading:t("Page timed out. Check the collection window", "页面加载超时，请检查工作窗口"),
@@ -365,23 +364,28 @@ function skipped(run, service, error) {
     empty:t("No messages appeared. Check sign-in or site prompts", "未发现消息，请查看工作窗口是否需要登录或验证"),
     changing:t("Messages still changing. Try again later", "消息仍在变化，请稍后重试"),
     size:t("Chat exceeds the size limit", "会话过大，超过读取上限"),
-  };
-  const key = service.name + " · " + (reasons[error] || reasons.access);
-  run.failures.set(key, (run.failures.get(key) || 0) + 1);
-  field("failures").textContent = [...run.failures].map(([label,n]) => label + " × " + n).join(" · ");
+  });
+  const key = service.id + ":" + error;
+  const failure = run.failures.get(key) || {service, error, count:0};
+  failure.count++;
+  run.failures.set(key,failure);
+  text(field("failures"), t => {
+    const messages = reasons(t);
+    return [...run.failures.values()].map(({service,error,count}) =>
+      siteName(service, t) + " · " + (messages[error] || messages.access) + " × " + count).join(" · ");
+  });
   render(run);
 }
 
-function savePart(run, data, automatic) {
+function savePart(run, data, automatic, prefix = () => "") {
   const link = document.createElement("a");
   const blob = new Blob([JSON.stringify(data)], {type:"application/octet-stream"});
   link.href = URL.createObjectURL(blob);
   fileURLs.push(link.href);
   link.download = "capsule-chats-" + (++run.part) + ".capchat";
-  link.textContent = t("Save ", "保存 ") + link.download + " · " + data.chats.length + t(" chats", " 个会话");
+  text(link, t => prefix(t) + t("Save ", "保存 ") + link.download + " · " + data.chats.length + t(" chats", " 个会话"));
   field("files").append(link);
   if (automatic) link.click();
-  return link;
 }
 
 // A result can arrive after we have switched sites or selected more
@@ -393,8 +397,8 @@ function rememberBatch(run, {progress, items}) {
     const revisions = Object.fromEntries(Object.entries(point.revisions).filter(([,hash]) => hashes.has(hash)));
     if (savePartial(key,{at:point.at,revisions})) run.saved.add(key);
   } catch {
-    if (!run.storageWarning) warn(t("Could not save resume progress. Some chats may reopen.",
-      "未能保存续收进度，下次可能重新打开部分会话。"));
+    if (!run.storageWarning) warn("Could not save resume progress. Some chats may reopen.",
+      "未能保存续收进度，下次可能重新打开部分会话。");
     run.storageWarning = true;
   }
 }
@@ -403,14 +407,14 @@ function imports(run) {
   const delivery = field("delivery");
   const update = () => {
     delivery.hidden = !run.writing && !run.pending;
-    delivery.textContent = [
+    text(delivery, t => [
       run.writing && t("Saving in the background · ", "后台写入中 · ") + run.writing,
       run.pending && t("Not confirmed · ", "待确认 · ") + run.pending,
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(" · "));
   };
   run.updateDelivery = update;
   update();
-  const causes = {
+  const causes = t => ({
     busy:t("History is busy", "本机历史正忙"),
     timeout:t("No reply in time", "等待本机回执超时"),
     invalid:t("Invalid chat format. Collect it again", "会话格式异常，需重新收集"),
@@ -419,7 +423,7 @@ function imports(run) {
     rejected:t("Cap declined this batch", "本机未接受此批次"),
     backlog:t("Too many pending batches", "待写入批次过多"),
     stopped:t("Stopped", "已停止"),
-  };
+  });
   return deliveryQueue({
     signal:run.controller.signal,
     send:(packet,signal) => run.receiver ? run.receiver.send(packet,signal) : native(packet),
@@ -430,9 +434,9 @@ function imports(run) {
       run.changed += result.keptBoth;
       run.writing -= batch.items.length;
       rememberBatch(run,batch);
-      field("receipt").textContent = t("In Cap · ", "已写入 Cap · 新增 ") + run.imported +
+      text(field("receipt"), t => t("In Cap · ", "已写入 Cap · 新增 ") + run.imported +
         t(" new · ", " 个会话 · 重复 ") + run.duplicates + t(" duplicates · ", " · 保留变更版本 ") +
-        run.changed + t(" changed versions kept", "");
+        run.changed + t(" changed versions kept", ""));
       update();
     },
     pending({progress,items},status) {
@@ -442,8 +446,7 @@ function imports(run) {
       run.writing -= items.length;
       run.pending += items.length;
       update();
-      const link = savePart(run,packetOf(items),false);
-      link.textContent = service.name + " · " + causes[status] + " · " + link.textContent;
+      savePart(run,packetOf(items),false,t => siteName(service, t) + " · " + causes(t)[status] + " · ");
     },
   });
 }
@@ -459,7 +462,7 @@ function flush(run) {
   run.bytes = 0;
   if (!run.direct) {
     savePart(run, packetOf(batch.items), !run.stop);
-    field("receipt").textContent = t("Check Downloads. Use the links below if Chrome blocked a file.",
+    text(field("receipt"), "Check Downloads. Use the links below if Chrome blocked a file.",
       "请查看下载目录。如果 Chrome 拦截了文件，可点下方链接保存。");
     return;
   }
@@ -471,11 +474,11 @@ function flush(run) {
 function render(run) {
   for (const key of ["found", "read", "messages", "missed"]) field(key).textContent = run[key];
   const {unchanged, outside, undated} = run;
-  field("filtered").textContent = run.range === "year" ?
+  text(field("filtered"), t => (run.range === "year" ?
     t("Outside range ", "范围外 ") + outside + t(" · No date ", " 条 · 缺日期 ") + undated + t(" excluded", " 条，均已排除") +
     t(" · Unchanged chats ", " · 无变化的会话 ") + unchanged :
-    run.range === "since" || unchanged ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "";
-  if (run.unopened) field("filtered").textContent += t(" · Not reopened ", " · 其中免打开 ") + run.unopened;
+    run.range === "since" || unchanged ? t("Unchanged chats ", "无变化的会话 ") + unchanged : "") +
+    (run.unopened ? t(" · Not reopened ", " · 其中免打开 ") + run.unopened : ""));
   field("bar").max = Math.max(run.found, 1);
   field("bar").value = run.read + run.unopened + run.missed;
 }
@@ -486,15 +489,15 @@ function dateCoverage(run, service, total, dated, days, activity = 0) {
   if (!total && !run.receiver) return;
   const box = field("dates");
   const row = document.createElement("p");
-  row.textContent = service.name + (total ? t(" · Dated ", " · 有日期 ") + dated + " / " + total +
+  text(row, t => siteName(service, t) + (total ? t(" · Dated ", " · 有日期 ") + dated + " / " + total +
     (days ? t(" · Day only ", " · 仅精确到天 ") + days : "") +
     (activity ? t(" · Using the activity time of the exchange ", " · 按整轮活动时间归年 ") + activity : "") :
-    t(" · No chats read", " · 未读取到会话"));
+    t(" · No chats read", " · 未读取到会话")));
   box.append(row);
   if (total && dated === total) return;
   const note = document.createElement("small");
-  note.textContent = !total ? "" : (total - dated) + t(" messages lack dates and cannot count toward a year.",
-    " 条消息缺少日期，无法计入年度总结。");
+  text(note, t => !total ? "" : (total - dated) + t(" messages lack dates and cannot count toward a year.",
+    " 条消息缺少日期，无法计入年度总结。"));
   if (service.id === "doubao-web") {
     if (total) box.append(note);
     return;
@@ -504,11 +507,11 @@ function dateCoverage(run, service, total, dated, days, activity = 0) {
   link.href = chat ? "https://chatgpt.com/#settings/DataControls" : "https://takeout.google.com/";
   link.rel = "noreferrer noopener";
   link.target = "_blank";
-  link.textContent = chat ? t("Get dated chats from ChatGPT · Export data ↗", "从 ChatGPT 导出带日期的记录 ↗") :
-    t("Google Takeout · My Activity → Gemini Apps ↗", "Google Takeout · 我的活动 → Gemini 应用 ↗");
+  text(link, t => chat ? t("Get dated chats from ChatGPT · Export data ↗", "从 ChatGPT 导出带日期的记录 ↗") :
+    t("Google Takeout · My Activity → Gemini Apps ↗", "Google Takeout · 我的活动 → Gemini 应用 ↗"));
   const hint = document.createElement("small");
-  hint.textContent = t("To import later, give your agent the ",
-    "稍后可以把 ") + service.name + t(" ZIP file.", " 的 ZIP 文件交给 Agent 导入。");
+  text(hint, t => t("To import later, give your agent the ",
+    "稍后可以把 ") + siteName(service, t) + t(" ZIP file.", " 的 ZIP 文件交给 Agent 导入。"));
   box.append(note,link,hint);
   run.missing.set(service,[note,link,hint]);
 }
@@ -519,11 +522,11 @@ function offerExports(run) {
   const box = document.createElement("div");
   box.id = "exports";
   const label = document.createElement("small");
-  label.textContent = t("Already have an official ZIP? Import all its chats for the chosen service on this device, up to 256 MiB.",
+  text(label, "Already have an official ZIP? Import all its chats for the chosen service on this device, up to 256 MiB.",
     "已有官方 ZIP？选择后会在本机导入该网站的全部导出聊天，文件上限 256 MiB。");
   const finish = document.createElement("button");
   finish.id = "finish";
-  finish.textContent = t("Done", "完成");
+  text(finish, "Done", "完成");
   const close = () => {
     clearTimeout(timer);
     box.remove();
@@ -540,36 +543,36 @@ function offerExports(run) {
     input.accept = ".zip";
     input.hidden = true;
     input.id = "zip-" + service.id;
-    button.textContent = t("Import ZIP · ", "导入 ZIP · ") + service.name;
+    text(button, t => t("Import ZIP · ", "导入 ZIP · ") + siteName(service, t));
     button.onclick = () => input.click();
     input.onchange = async () => {
       const [file] = input.files;
       input.value = "";
       if (!file || button.disabled) return;
       if (!/\.zip$/i.test(file.name) || !file.size || file.size > 256 * 1024 ** 2) {
-        result.textContent = t("Choose a ZIP up to 256 MiB. Ask your agent to import larger files.",
+        text(result, "Choose a ZIP up to 256 MiB. Ask your agent to import larger files.",
           "请选择 256 MiB 以内的 ZIP。更大的文件可让 Agent 导入。");
         return;
       }
       clearTimeout(timer);
       for (const action of box.querySelectorAll("button")) action.disabled = true;
-      result.textContent = t("Importing locally…", "正在本机导入…");
+      text(result, "Importing locally…", "正在本机导入…");
       try {
         const data = await run.receiver.zip(service.id,file);
         if (!Number.isInteger(data.total)) throw new Error();
-        result.textContent = service.name + t(" · In History · Dated ", " · 本机历史 · 有日期 ") + data.dated + " / " + data.total +
-          t(" · New chats ", " · 新增会话 ") + data.imported + t(" · Duplicates ", " · 重复 ") + data.duplicates;
+        text(result, t => siteName(service, t) + t(" · In History · Dated ", " · 本机历史 · 有日期 ") + data.dated + " / " + data.total +
+          t(" · New chats ", " · 新增会话 ") + data.imported + t(" · Duplicates ", " · 重复 ") + data.duplicates);
         if (data.dated === data.total) {
           run.missing.delete(service);
           for (const node of [...help,button,input]) node.remove();
         }
         field("dates").append(result);
         if (!run.missing.size) {
-          if (!field("warnings").childElementCount) state(t("Finished · All indexed messages dated", "收集结束 · 已入库消息均有日期"));
+          if (!field("warnings").childElementCount) state("Finished · All indexed messages dated", "收集结束 · 已入库消息均有日期");
           label.remove();
         }
       } catch {
-        result.textContent = t("Import not confirmed. Check the ZIP and service or ask your agent to retry.",
+        text(result, "Import not confirmed. Check the ZIP and service or ask your agent to retry.",
           "未能确认导入。请检查导出文件和网站，或让 Agent 重试。");
       } finally {
         for (const action of box.querySelectorAll("button")) action.disabled = false;
@@ -579,29 +582,33 @@ function offerExports(run) {
     box.append(button,input,result);
   }
   const note = document.createElement("small"), pack = document.createElement("button");
-  if (run.pending) box.append(t("The archive only includes chats already saved in History.",
-    "历史包只包含已入库的会话，待补录的文件请另存。"));
-  const sites = services.filter(s => run.receiver.sites.includes(s.id)).map(s => s.name).join(" + ");
-  note.textContent = t("Transfer all local History for ", "打包本机历史中的全部 ") + sites +
-    t(" · Private, unencrypted. Available for 5 minutes.", " 记录。文件未加密，请妥善保管。操作入口保留 5 分钟。");
+  if (run.pending) {
+    const pending = document.createElement("small");
+    text(pending, "The archive only includes chats already saved in History.",
+      "历史包只包含已入库的会话，待补录的文件请另存。");
+    box.append(pending);
+  }
+  const sites = services.filter(s => run.receiver.sites.includes(s.id));
+  text(note, t => t("Transfer all local History for ", "打包本机历史中的全部 ") + sites.map(s => siteName(s, t)).join(" + ") +
+    t(" · Private, unencrypted. Available for 5 minutes.", " 记录。文件未加密，请妥善保管。操作入口保留 5 分钟。"));
   pack.id = "pack";
-  pack.textContent = t("Save .hcapsule", "保存 .hcapsule");
+  text(pack, "Save .hcapsule", "保存 .hcapsule");
   pack.onclick = async () => {
     clearTimeout(timer);
     for (const action of box.querySelectorAll("button")) action.disabled = true;
-    pack.textContent = t("Saving…", "正在保存…");
+    text(pack, "Saving…", "正在保存…");
     try {
       const result = await run.receiver.pack();
       if (!result.file?.endsWith(".hcapsule") || !result.bytes) throw new Error();
       const saved = document.createElement("small"), path = document.createElement("code");
-      saved.textContent = t("Saved locally. Transfer privately and ask the agent on your other device to import it.",
+      text(saved, "Saved locally. Transfer privately and ask the agent on your other device to import it.",
         "已保存到本机。请安全传递文件，让另一台设备上的 Agent 导入。");
       path.textContent = result.file;
       field("dates").append(saved,path);
       await close();
     } catch {
-      pack.textContent = t("Retry .hcapsule", "重新保存 .hcapsule");
-      note.textContent = t("Save not confirmed. Check free space or ask your agent to export the collected chats.",
+      text(pack, "Retry .hcapsule", "重新保存 .hcapsule");
+      text(note, "Save not confirmed. Check free space or ask your agent to export the collected chats.",
         "未能确认保存。请检查磁盘空间，或让 Agent 导出已收集的聊天。");
       for (const action of box.querySelectorAll("button")) action.disabled = false;
       timer = setTimeout(close, 300000);
@@ -617,7 +624,7 @@ function offerLog(run) {
   link.download = "capsule-sidebar.json";
   link.href = run.log.download();
   fileURLs.push(link.href);
-  link.textContent = t("Download log · counts and status only", "下载日志 · 仅含计数和状态");
+  text(link, "Download log · counts and status only", "下载日志 · 仅含计数和状态");
   field("files").append(link);
   if (run.diagnose) link.click();
 }
@@ -641,13 +648,16 @@ async function* collect(run, service) {
       block = {until};
     }
     run.limited = true;
-    label.textContent = t("Paused by site","网站要求暂停");
-    warn(service.name + " · " + limitNotice(service.id,block,t));
+    text(label, "Paused by site","网站要求暂停");
+    const notice = pauseMessage(service.id,block);
+    warn(t => siteName(service, t) + " · " + notice(t));
   }
   while (!run.stop) {
     run.expanding = "";
-    label.textContent = t("Finding chats…", "正在查找…");
-    state(label.textContent + " · " + service.name);
+    const finding = t => t("Finding chats…", "正在查找…");
+    text(label, finding);
+    run.loading = t => finding(t) + " · " + siteName(service, t);
+    state(run.loading);
     field("bar").removeAttribute("value");
     entry = run.log.begin(service.id);
     result = cooldown(service.id) || await pageTask(run,refresh => discover(run,service,refresh,resume),35000);
@@ -667,46 +677,48 @@ async function* collect(run, service) {
     if (!(yield* pauseSite(result))) return;
   }
   if (run.diagnose) {
-    const status = entry.reason === "settled" ? "" : t(" · check incomplete"," · 未确认完整");
-    field("report").textContent += service.name+" · "+entry.found+t(" chats found"," 个会话")+status+"\n";
+    const line = document.createElement("span");
+    text(line, t => siteName(service, t) + " · " + entry.found + t(" chats found"," 个会话") +
+      (entry.reason === "settled" ? "" : t(" · check incomplete"," · 未确认完整")) + "\n");
+    field("report").append(line);
     return;
   }
   if (run.stop) return;
   if (result?.error === "access" || result?.error === "page") {
-    label.textContent = t("Could not confirm the chat list", "未能确认会话列表");
-    warn(service.name + t(" · Check the work window and retry.", " · 请检查工作窗口后重试。"));
+    text(label, "Could not confirm the chat list", "未能确认会话列表");
+    warn(t => siteName(service, t) + t(" · Check the work window and retry.", " · 请检查工作窗口后重试。"));
     return;
   }
   if (result?.reason === "verification" || result?.reason === "timeout") {
-    label.textContent = t("Sidebar timed out", "侧栏加载超时");
-    warn(service.name + (result.reason === "verification" ?
+    text(label, "Sidebar timed out", "侧栏加载超时");
+    warn(t => siteName(service, t) + (result.reason === "verification" ?
       t(" · Site verification timed out.", " · 网站验证超时。") :
       t(" · No chats appeared. Check the sidebar or your connection.", " · 未加载到会话，请检查侧栏或网络连接。")));
     dateCoverage(run,service,0,0,0);
     return;
   }
   if (!result?.items?.length) {
-    label.textContent = t("No chats found", "未发现会话");
-    warn(service.name + t(" · No chats found in the sidebar.", " · 侧栏中未发现会话。"));
+    text(label, "No chats found", "未发现会话");
+    warn(t => siteName(service, t) + t(" · No chats found in the sidebar.", " · 侧栏中未发现会话。"));
     dateCoverage(run,service,0,0,0);
     return;
   }
   if (entry.recent) {
     run.checkedRecent = true;
     const note = document.createElement("p");
-    note.textContent = t("Doubao · Verified recent chat pages: ","豆包 · 已核对普通会话列表，页数 ") + entry.recent.pages +
-      t(" · Excluded from the additional results: "," · 补充列表中已排除 ") + entry.recent.excluded;
+    text(note, t => t("Doubao · Verified recent chat pages: ","豆包 · 已核对普通会话列表，页数 ") + entry.recent.pages +
+      t(" · Excluded from the additional results: "," · 补充列表中已排除 ") + entry.recent.excluded);
     field("dates").append(note);
   }
   if (result.reason !== "settled") {
-    const why = result.reason === "stalled" && result.background ?
+    const why = t => result.reason === "stalled" && result.background ?
       t("The work window is in the background. Keep it visible when retrying",
         "工作窗口在后台，侧栏可能未加载完整。重试时请让工作窗口保持可见") :
       result.reason === "stalled" ?
       t("No new sidebar links for 30 seconds", "侧栏 30 秒没有加载出新会话") :
       result.reason === "limit" ? t("Sidebar scan limit reached", "已达到侧栏扫描上限") :
         t("Sidebar not found", "未找到侧栏");
-    warn(service.name + " · " + why + t(". Reading the chats found so far. Older chats may be missing.",
+    warn(t => siteName(service, t) + " · " + why(t) + t(". Reading the chats found so far. Older chats may be missing.",
       "。将继续读取已发现的会话，较早的记录可能有遗漏。"));
   }
   const items = result.items;
@@ -725,7 +737,8 @@ async function* collect(run, service) {
   let consecutive = 0, total = 0, dated = 0, days = 0, activity = 0;
   for (const [i,item] of items.entries()) {
     if (run.stop) break;
-    label.textContent = (i + 1) + " / " + items.length;
+    const position = (i + 1) + " / " + items.length;
+    text(label, position);
     if (await filter.skip(item).catch(() => false)) {
       run.unchanged++;
       run.unopened++;
@@ -736,17 +749,17 @@ async function* collect(run, service) {
     // Three 12 s type probes, one 18 s transport retry and their backoffs.
     const idleMs = service.id === "doubao-web" ? 65000 : 20000;
     const read = () => pacedRead(service.id, pace, run.controller.signal,
-      until => state(service.name + t(" · Next chat after ", " · 下一条读取时间 ") + new Date(until).toLocaleTimeString()),
+      until => state(t => siteName(service, t) + t(" · Next chat after ", " · 下一条读取时间 ") + new Date(until).toLocaleTimeString()),
       () => { state(run.loading); return pageTask(run,refresh => readOne(run,item,refresh),idleMs); });
     let data;
     while (!run.stop) {
-      run.loading = service.name + " · " + t("Opening chat ", "正在打开会话 ") + label.textContent;
-      run.expanding = service.name + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + label.textContent;
+      run.loading = t => siteName(service, t) + " · " + t("Opening chat ", "正在打开会话 ") + position;
+      run.expanding = t => siteName(service, t) + " · " + t("Loading earlier messages ", "正在加载会话前文 ") + position;
       data = await read();
       if (service.id === "gemini" && !run.stop && data?.error === "changing") {
         // A previous conversation can remain mounted after a route change.
         // Reopen the sidebar once in a clean worker. Never accept stale text.
-        run.loading = t("Reopening Gemini · ", "正在重新打开 Gemini · ") + label.textContent;
+        run.loading = t => t("Reopening Gemini · ", "正在重新打开 Gemini · ") + position;
         await closeTab(run);
         data = await read();
       }
@@ -802,13 +815,13 @@ async function* collect(run, service) {
       if (data?.error === "verification" || blocked || data?.accountChanged) break;
       if (!consecutive && run.tab !== undefined) {
         const counts = await bounded(() => inject(run.tab, inspectLayout),run.controller.signal,2000).catch(() => null);
-        if (counts) field("diagnosis").textContent = service.name + " · " + layoutSummary(counts);
+        if (counts) text(field("diagnosis"), t => siteName(service, t) + " · " + layoutSummary(counts));
       }
       // A verified chat with a local gap is excluded individually. It
       // does not mean that the site or the next chat is unreachable.
       if (incomplete || service.id === "doubao-web" && reason === "filtered") consecutive = 0;
       else if (++consecutive === 3) {
-        warn(service.name + t(" · Stopped this site after 3 consecutive failures. Check the site before retrying.",
+        warn(t => siteName(service, t) + t(" · Stopped this site after 3 consecutive failures. Check the site before retrying.",
           " · 连续 3 次读取失败，已停止此网站。请检查网页后重试。"));
         break;
       }
@@ -846,7 +859,7 @@ async function* collect(run, service) {
   }
   const checked = entry.openedAndRead + entry.unopened;
   const untried = entry.pending = items.length - checked - entry.failed;
-  if (untried > 0) warn(service.name + " · " + untried + (entry.rateLimited ?
+  if (untried > 0) warn(t => siteName(service, t) + " · " + untried + (entry.rateLimited ?
     t(" chats pending, including the interrupted chat.", " 个会话待收集，含中断的这一条。") :
     t(" chats not attempted.", " 个会话尚未尝试读取。")));
   if (total || !checked && !entry.rateLimited && !run.stop) dateCoverage(run,service,total,dated,days,activity);
@@ -854,25 +867,25 @@ async function* collect(run, service) {
       filter.point.hashes.length) {
     run.points.set(key, filter.point);
   }
-  label.textContent = checked + " / " + items.length + t(" checked", " 已核对");
+  text(label, t => checked + " / " + items.length + t(" checked", " 已核对"));
 }
 
 function rememberPoints(run) {
   if (run.stop) return;
   for (const key of run.unconfirmed) run.points.delete(key);
   if ([...run.saved].some(key => !run.points.has(key))) {
-    warn(t("Confirmed progress saved. Use the same range to resume.",
-      "已记住确认写入的进度，下次请选择相同范围续收。"));
+    warn("Confirmed progress saved. Use the same range to resume.",
+      "已记住确认写入的进度，下次请选择相同范围续收。");
   }
   if (!run.points.size) return;
   function commit() {
     field("saved").hidden = true;
     try {
       for (const [key, point] of run.points) commitCheckpoint(key, point);
-      field("checkpoint").textContent = t("Full checkpoints saved for completed sites.", "已记住完整收集的网站进度。");
+      text(field("checkpoint"), "Full checkpoints saved for completed sites.", "已记住完整收集的网站进度。");
       updateRange(run.range !== "year");
     } catch {
-      field("checkpoint").textContent = t("Could not save progress. Choose All chats next time.", "进度未保存，下次请选择全部会话。");
+      text(field("checkpoint"), "Could not save progress. Choose All chats next time.", "进度未保存，下次请选择全部会话。");
     }
   }
   // Chrome may block file downloads. Avoid asking for permission to
@@ -919,7 +932,7 @@ async function signedIn(run, task, {document:staleDocument, account:chatAccount}
 
 async function waitForSignIn(run) {
   const tasks = [...run.waiting.values()];
-  state(t("Waiting for sign-in · ", "等待登录 · ") + tasks.map(task=>task.service.name).join(t(", ","、")));
+  state(t => t("Waiting for sign-in · ", "等待登录 · ") + tasks.map(task=>siteName(task.service, t)).join(t(", ","、")));
   for (const item of tasks) field(item.service.id + "Pause").hidden = true;
   field("login").hidden = false;
   field("bar").removeAttribute("value");
@@ -934,7 +947,7 @@ async function waitForSignIn(run) {
   run.tab = task.tab;
   run.window = task.window;
   run.userTab = task.userTab;
-  field(task.service.id + "Pause").textContent = "";
+  text(field(task.service.id + "Pause"), "");
   return task;
 }
 
@@ -950,10 +963,10 @@ async function collectSites(run, selected) {
     // counts and preserve a long cooldown instead of idling on it.
     const retry = task.until - Date.now() <= maxIdleCooldown;
     if (task.until && retry) {
-      state(service.name + t(" · Cooling down", " · 等待网站恢复"));
+      state(t => siteName(service, t) + t(" · Cooling down", " · 等待网站恢复"));
       await waitUntil(task.until, run.controller.signal);
       if (run.stop) break;
-      field(service.id + "Pause").textContent = "";
+      text(field(service.id + "Pause"), "");
     }
     let step;
     try {
@@ -966,12 +979,12 @@ async function collectSites(run, selected) {
         run.waiting.set(task.tab,task);
         task.ready = signedIn(run,task,step.value);
         run.tab = run.reading = undefined;
-        field(service.id + "Pause").textContent = service.name + t(" · Sign-in needed", " · 需要登录");
+        text(field(service.id + "Pause"), t => siteName(service, t) + t(" · Sign-in needed", " · 需要登录"));
       }
     } catch {
       // Unknown site failures must not discard a partial batch or prevent
       // the other site from running. Never claim a full checkpoint here.
-      warn(service.name + t(" · Page unavailable. Continuing with other sites.",
+      warn(t => siteName(service, t) + t(" · Page unavailable. Continuing with other sites.",
         " · 页面异常，已保留读到的会话，继续处理其他网站。"));
       step = {done:true};
       await closeTab(run);
@@ -987,9 +1000,10 @@ async function collectSites(run, selected) {
     if (step.value?.until) {
       task.until = step.value.until;
       const time = new Date(task.until).toLocaleTimeString();
-      field(service.id + "Pause").textContent = service.name + (task.until - Date.now() > maxIdleCooldown ?
+      const paused = task.until - Date.now() > maxIdleCooldown;
+      text(field(service.id + "Pause"), t => siteName(service, t) + (paused ?
         t(" · Paused until ", " · 暂停至 ") + time :
-        t(" · Will resume after ", " · 将在 ") + time + t(" automatically.", " 后自动续收。"));
+        t(" · Will resume after ", " · 将在 ") + time + t(" automatically.", " 后自动续收。")));
       queue.push(task);
     }
     // Do not carry a blocked page or another site's sidebar into a retry.
@@ -997,8 +1011,8 @@ async function collectSites(run, selected) {
   }
   if (run.stop) {
     for (const service of unfinished) {
-      field(service.id + "State").textContent = t("Stopped", "已停止");
-      warn(service.name + t(" · Collection incomplete", " · 未收齐"));
+      text(field(service.id + "State"), "Stopped", "已停止");
+      warn(t => siteName(service, t) + t(" · Collection incomplete", " · 未收齐"));
     }
   }
 }
@@ -1020,38 +1034,38 @@ async function start(launch, receiver) {
     failures:new Map(), missing:new Map(), waiting:new Map(), borrowed:[], chats:[], bytes:0, part:0, unopened:0, unchanged:0, outside:0, undated:0,
     found:0, read:0, messages:0, missed:0, imported:0, duplicates:0, changed:0, partial:0};
   field("sources").disabled = true;
-  for (const service of services) field(service.id + "State").textContent = "";
+  for (const service of services) text(field(service.id + "State"), "");
   field("run").hidden = false;
   field("setup").open = false;
   field("saved").hidden = true;
   field("saved").onclick = null;
-  field("checkpoint").textContent = "";
+  text(field("checkpoint"), "");
   field("stop").disabled = field("stop").hidden = false;
-  field("receipt").textContent = "";
+  text(field("receipt"), "");
   field("delivery").hidden = true;
   field("warnings").replaceChildren();
   field("dates").replaceChildren();
-  field("failures").replaceChildren();
-  field("diagnosis").replaceChildren();
+  text(field("failures"), "");
+  text(field("diagnosis"), "");
   field("files").replaceChildren();
   for (const url of fileURLs.splice(0)) URL.revokeObjectURL(url);
   render(run);
   if (diagnose) {
     document.querySelector(".numbers").hidden = field("bar").hidden = true;
     field("report").hidden = false;
-    field("filtered").textContent = "";
-    field("stop").textContent = t("Stop and save log","停止并保存日志");
+    text(field("filtered"), "");
+    text(field("stop"), "Stop and save log","停止并保存日志");
   }
   try {
-    state(t("Checking permission…", "正在确认权限…"));
+    state("Checking permission…", "正在确认权限…");
     if (range === "since" && [...baseline.values()].some(point => !point)) {
-      state(t("No previous collection. Choose a range.", "没有可用的收集进度，请重新选择范围。"));
+      state("No previous collection. Choose a range.", "没有可用的收集进度，请重新选择范围。");
       updateRange();
       return;
     }
     const allowed = launch ? await chrome.permissions.contains(access) : await chrome.permissions.request(access);
     if (!allowed) {
-      state(t("Access declined. Nothing collected.", "未授权，没有收集任何内容。"));
+      state("Access declined. Nothing collected.", "未授权，没有收集任何内容。");
       return;
     }
     run.borrowed = access.origins.filter(origin => launch ? launch.borrowed.includes(origin) : !granted.origins.includes(origin));
@@ -1061,8 +1075,8 @@ async function start(launch, receiver) {
         if (run.stop) break;
         await collect(run,service).next();
       }
-      state(run.stop ? t("Check stopped","检查已停止") : t("Sidebar check finished","侧栏检查结束"));
-      field("receipt").textContent = t("Look for capsule-sidebar.json in Downloads. If missing, use the link below.",
+      state(t => run.stop ? t("Check stopped","检查已停止") : t("Sidebar check finished","侧栏检查结束"));
+      text(field("receipt"), "Look for capsule-sidebar.json in Downloads. If missing, use the link below.",
         "请在下载目录查找 capsule-sidebar.json。若未自动下载，点下方链接保存。");
       return;
     }
@@ -1070,7 +1084,7 @@ async function start(launch, receiver) {
       const ready = await bounded(() => native({format:"capsule.browser.ping.v1"}),run.controller.signal,3000).catch(() => null);
       if (!ready?.ready) {
         field("setup").open = false;
-        state(t("Ask your agent for a new web collection link or choose file mode.", "请让 Agent 生成网页收集链接，或选择自动打包带走。"));
+        state("Ask your agent for a new web collection link or choose file mode.", "请让 Agent 生成网页收集链接，或选择自动打包带走。");
         return;
       }
     }
@@ -1099,19 +1113,19 @@ async function start(launch, receiver) {
     await collectSites(run, selected);
     flush(run);
     if (direct) {
-      if (!run.stop && run.imports.size) state(t("Finishing local imports…", "正在核对本机写入结果…"));
+      if (!run.stop && run.imports.size) state("Finishing local imports…", "正在核对本机写入结果…");
       await run.imports.finish();
-      if (run.pending) warn(t("Some imports could not be confirmed. Save the files below before leaving. They contain unencrypted chats. Import them with Cap later.",
-        "部分会话尚未确认写入。离开前请保存下方文件，之后可用 Cap 补录。文件含未加密的聊天正文。"));
+      if (run.pending) warn("Some imports could not be confirmed. Save the files below before leaving. They contain unencrypted chats. Import them with Cap later.",
+        "部分会话尚未确认写入。离开前请保存下方文件，之后可用 Cap 补录。文件含未加密的聊天正文。");
     }
     render(run);
     rememberPoints(run);
-    if (!run.stop && !run.limited && run.read + run.unopened < run.found && !run.missed) warn(t("Some chats remain unread.", "部分会话尚未读取。"));
-    if (run.missed || run.partial) warn(t("Skipped chats or missing earlier turns. Check individual previews.",
-      "有会话跳过或前文未能加载完整。可用单条预览复核。"));
-    const stopped = run.imported || run.duplicates ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
+    if (!run.stop && !run.limited && run.read + run.unopened < run.found && !run.missed) warn("Some chats remain unread.", "部分会话尚未读取。");
+    if (run.missed || run.partial) warn("Skipped chats or missing earlier turns. Check individual previews.",
+      "有会话跳过或前文未能加载完整。可用单条预览复核。");
+    const stopped = t => run.imported || run.duplicates ? t("Stopped · Completed batches are kept", "已停止，已导入的批次保留") :
       t("Stopped", "已停止");
-    state(run.stop ? stopped :
+    state(t => run.stop ? stopped(t) :
       run.pending ? t("Collection finished · Check unsaved chats", "收集结束 · 部分会话待补录") :
       run.limited ? t("Site paused · Collection incomplete", "网站要求暂停，尚未收齐") :
       field("warnings").childElementCount ? t("Finished with gaps", "收集结束，存在缺口") :
@@ -1123,11 +1137,11 @@ async function start(launch, receiver) {
       !run.messages && run.range === "since" ? t("Up to date · No changes", "已是最新，没有新增或变化") :
       t("Finished · Visible chats only", "收集结束 · 仅限可见记录"));
   } catch {
-    state(t("Collection interrupted. Check browser permissions.", "收集中断，请检查浏览器授权。"));
+    state("Collection interrupted. Check browser permissions.", "收集中断，请检查浏览器授权。");
   } finally {
     field("login").hidden = true;
     await (run.closing || closeWaitingTabs(run));
-    for (const service of services) field(service.id + "Pause").textContent = "";
+    for (const service of services) text(field(service.id + "Pause"), "");
     await closeTab(run);
     if (receiver) {
       // A diagnostic ticket cannot export, even if a site is paused.
@@ -1147,18 +1161,18 @@ async function start(launch, receiver) {
 // as collection. Never discover the sidebar, save a file or contact Cap.
 async function checkPage(launch) {
   const run = active = {id:crypto.randomUUID(), borrowed:launch.borrowed, failures:new Map(),
-    loading:t("Checking work window", "正在检查工作窗口"), messages:0, missed:0};
+    loading:t => t("Checking work window", "正在检查工作窗口"), messages:0, missed:0};
   field("sources").hidden = field("setup").hidden = true;
   document.querySelector("footer").hidden = true;
-  document.querySelector("h1").textContent = t("Check this chat", "检查本条会话");
-  document.querySelector("main > p").textContent = t("Keep the work window open. No chat will be saved.",
+  text(document.querySelector("h1"), "Check this chat", "检查本条会话");
+  text(document.querySelector("main > p"), "Keep the work window open. No chat will be saved.",
     "请保持工作窗口打开。只检查本条，不保存聊天。");
   field("run").hidden = false;
   field("bar").removeAttribute("value");
   field("bar").hidden = true;
   document.querySelector(".numbers").hidden = true;
-  field("stop").textContent = t("Stop", "停止检查");
-  const lines = ["Capsule " + collectorVersion + " · " + (current?.name || "unknown")];
+  text(field("stop"), "Stop", "停止检查");
+  const lines = [];
   function record(label, layout, data) {
     const rows = data?.messages || [];
     const user = rows.filter(row => row.role === "user").length;
@@ -1170,7 +1184,7 @@ async function checkPage(launch) {
       const details = layoutSummary(doubaoCounts(data));
       if (details) lines.push(details);
     }
-    field("report").textContent = lines.join("\n");
+    text(field("report"), t => "Capsule " + collectorVersion + " · " + siteName(current, t) + "\n" + lines.join("\n"));
     field("report").hidden = false;
   }
   try {
@@ -1179,38 +1193,38 @@ async function checkPage(launch) {
       /^\/(?:u\/\d+\/)?(?:app|gem\/[a-f0-9]{1,64})\/[\w-]+\/?$/;
     if (!current || current.id !== launch.client || !route.test(new URL(existing.url).pathname) ||
         new URL(existing.url).searchParams.has("authuser")) {
-      state(t("Open a saved chat first.", "请先打开一条已经保存的会话。"));
+      state("Open a saved chat first.", "请先打开一条已经保存的会话。");
       return;
     }
-    state(t("Checking current tab…", "检查当前页面…"));
+    state("Checking current tab…", "检查当前页面…");
     const url = current.home.replace(/\/$/, "");
     const markers = id => inject(id, inspectLayout).catch(() => null);
     const layout = await markers(source);
     const here = await readChat(source, url, false, null, null, true).catch(() => null);
     record("Tab", layout, here);
     const block = here?.error === "rateLimited" ? here : cooldown(current.id);
-    if (block) return state(limitNotice(current.id,block,t));
+    if (block) return state(pauseMessage(current.id,block));
     if (here?.issue === "login" || here?.issue === "denied")
-      return state(t("Check sign-in or verification before retrying.", "请检查登录状态或网站验证提示后重试。"));
+      return state("Check sign-in or verification before retrying.", "请检查登录状态或网站验证提示后重试。");
     if (run.stop || here?.error === "page") {
-      state(t("Check cancelled or tab changed.", "已取消或原页面发生跳转。"));
+      state("Check cancelled or tab changed.", "已取消或原页面发生跳转。");
       return;
     }
     state(run.loading);
     const copy = await readOne(run, {url}).catch(() => null);
     if (run.stop) {
-      state(t("Check stopped.", "已停止检查。"));
+      state("Check stopped.", "已停止检查。");
       return;
     }
     record("Window", await markers(run.tab), copy);
-    if (copy?.error === "rateLimited") return state(limitNotice(current.id,copy,t));
+    if (copy?.error === "rateLimited") return state(pauseMessage(current.id,copy));
     if (!copy?.messages) {
       skipped(run, current, copy?.error);
-      state(t("Work window could not read this chat.", "工作窗口未读到本条会话。"));
+      state("Work window could not read this chat.", "工作窗口未读到本条会话。");
     } else if (!here?.messages || copy.messages.length < here.messages.length || ["gap","limit"].includes(copy.coverage.reason)) {
-      state(t("Check the counts. Some turns may be missing.", "两次读取存在差异或前文不完整，请核对数量。"));
+      state("Check the counts. Some turns may be missing.", "两次读取存在差异或前文不完整，请核对数量。");
     } else {
-      state(t("Both views read this chat. Check the counts.", "两个窗口都读到了本条会话，请核对数量。"));
+      state("Both views read this chat. Check the counts.", "两个窗口都读到了本条会话，请核对数量。");
     }
   } finally {
     await closeTab(run);
@@ -1220,9 +1234,9 @@ async function checkPage(launch) {
     field("copy").onclick = async () => {
       try {
         await navigator.clipboard.writeText(field("report").textContent);
-        field("copy").textContent = t("Copied", "已复制");
+        text(field("copy"), "Copied", "已复制");
       } catch {
-        field("copy").textContent = t("Select and copy the counts above", "请选择上方计数手动复制");
+        text(field("copy"), "Select and copy the counts above", "请选择上方计数手动复制");
       }
     };
     active = undefined;
@@ -1254,34 +1268,34 @@ if (sourceId === "recall") {
     if (receiver.range) { field("range").value = receiver.range; updateRange(false); }
     const access = accessFor(false);
     if (receiver.diagnose) {
-      document.querySelector("h1").textContent = t("Check chat sidebars","检查聊天侧栏");
-      document.querySelector("footer").textContent = t("The log stays on this device. No titles, chat text, URLs or account IDs.",
+      text(document.querySelector("h1"), "Check chat sidebars","检查聊天侧栏");
+      text(document.querySelector("footer"), "The log stays on this device. No titles, chat text, URLs or account IDs.",
         "日志只保存在本机，不含标题、聊天正文、网址或账号标识。");
     }
     if (receiver.range === "year") {
-      document.querySelector("footer").textContent = t("Undated messages are left out. Existing local History is kept.",
+      text(document.querySelector("footer"), "Undated messages are left out. Existing local History is kept.",
         "无日期的消息不会写入，已有的本机历史会保留。");
     }
-    const scope = chosen().map(s => s.name).join(" + ") + " · " + (receiver.diagnose ?
+    const scope = t => chosen().map(s => siteName(s, t)).join(" + ") + " · " + (receiver.diagnose ?
       t("Sidebar only. No chats opened or saved", "仅检查侧栏，不打开会话，不写入历史") : field("range").value === "year" ?
       t("Past year · Dated messages only", "近一年 · 仅有日期的消息") : field("range").value === "since" ?
       t("New and changed chats", "新增或有变化的会话") : t("All visible chats", "侧栏可见的全部会话"));
     const resume = async () => {
       field("authorize").hidden = true;
-      info.textContent = scope + t(". Keep this page and the collection window open.", "。请保持此页和收集窗口打开。");
+      text(info, t => scope(t) + t(". Keep this page and the collection window open.", "。请保持此页和收集窗口打开。"));
       await start({borrowed:[]}, receiver);
     };
     if (await chrome.permissions.contains(access)) await resume();
     else {
       const button = field("authorize");
-      info.textContent = scope + t(". Grant site access to start.", "。请授权访问所选网站，授权后自动开始。");
+      text(info, t => scope(t) + t(". Grant site access to start.", "。请授权访问所选网站，授权后自动开始。"));
       button.hidden = false;
       button.onclick = async () => {
         button.disabled = true;
         if (await chrome.permissions.request(access).catch(() => false)) await resume();
         else {
           button.hidden = true;
-          info.textContent = t("Access declined. Nothing collected.", "未授权，没有收集任何内容。");
+          text(info, "Access declined. Nothing collected.", "未授权，没有收集任何内容。");
           await receiver.close();
         }
       };
@@ -1293,7 +1307,7 @@ if (sourceId === "recall") {
       }
     }
   } catch {
-    info.textContent = t("Return to your chat and ask for a new web collection link.", "连接已过期，请回到刚才的聊天让 Agent 重新生成网页收集链接。");
+    text(info, "Return to your chat and ask for a new web collection link.", "连接已过期，请回到刚才的聊天让 Agent 重新生成网页收集链接。");
   }
 } else if (nonce) {
   const launch = JSON.parse(localStorage.getItem("capsule.launch") || "null");

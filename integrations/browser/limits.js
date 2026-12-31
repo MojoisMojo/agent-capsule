@@ -79,7 +79,11 @@ export function rememberLimit(client, result, now = Date.now(), fallback = 60000
 }
 
 export function limitNotice(client, result, t) {
-  const until = rememberLimit(client, result);
-  return t("Site requested a pause. Run again after ", "网站要求暂停。请在 ") +
-    new Date(until).toLocaleString() + t(" (local time).", "（本机时间）后重新收集。");
+  return pauseMessage(client, result)(t);
+}
+
+export function pauseMessage(client, result) {
+  const time = new Date(rememberLimit(client, result)).toLocaleString();
+  return t => t("Site requested a pause. Run again after ", "网站要求暂停。请在 ") +
+    time + t(" (local time).", "（本机时间）后重新收集。");
 }
