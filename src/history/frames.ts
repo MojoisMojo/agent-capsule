@@ -2,11 +2,13 @@ import {historyTitle} from './messages.ts';
 import {frameBytes} from '../binary-frames.ts';
 import {MAX_SESSION_RECORD_BYTES} from '../session-io.ts';
 import type {SourceResult} from './read.ts';
+import type {ProfileClient} from './clients.ts';
 
 // Only visible messages and explicitly allowed metadata leave the host.
 // Local cache stamps and paths never enter an archive or an SSH stream.
-export function* historyFrames(results:Iterable<SourceResult>,device?:string){
-  yield frameBytes({op:'history',version:1,device});
+export function* historyFrames(results:Iterable<SourceResult>,device?:string,checkedProfiles?:readonly (readonly [ProfileClient,string])[]){
+  // Old v1 decoders ignore optional header fields, not unknown frame types.
+  yield frameBytes({op:'history',version:1,device,...(checkedProfiles?.length?{checkedProfiles}:{})});
   let count=0;
   for(const result of results){
     if('reason' in result)yield frameBytes({op:'issue',...result});

@@ -13,8 +13,9 @@ import {searchHistory,searchText} from '../src/history/search.ts';
 import {historyStatus} from '../src/history/status.ts';
 
 function localCli({root,home,pis,project}:ReturnType<typeof fixture>){
-  const state=join(home,'.capsule');
-  const env={HOME:home,USERPROFILE:home,CAPSULE_HOME:state,CAPSULE_PI_ROAM_HOME:pis,
+  const state=join(home,'.capsule'),appdata=join(home,'AppData','Roaming');
+  mkdirSync(appdata,{recursive:true});
+  const env={HOME:home,USERPROFILE:home,APPDATA:appdata,CAPSULE_HOME:state,CAPSULE_PI_ROAM_HOME:pis,
     CAPSULE_NO_UPDATE_CHECK:'1',PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,TEMP:root,TMP:root,TMPDIR:root};
   const invoke=(...args:string[])=>spawnSync('node',[join(import.meta.dir,'../lib/cli.js'),...args,'--json'],
     {cwd:project,env,encoding:'utf8',timeout:15000});

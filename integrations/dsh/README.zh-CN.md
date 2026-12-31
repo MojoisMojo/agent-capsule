@@ -46,7 +46,7 @@ dsh plugin --profile tui add agent-capsule@VERSION   # TUI 端使用
 | 快捷命令 | 会做什么 |
 | --- | --- |
 | `/cap sessions` | 列出当前项目里最近的会话（加 `-a` 搜索本机所有项目）。 |
-| `/cap recall` | 选择 SSH 主机，远端只扫五个编程客户端。加 `--local` 时汇总本机八端，包含全部本机办公账号。 |
+| `/cap recall` | 选择 SSH 主机，远端只读取受支持的编程客户端。加 `--local` 时汇总本机受支持的来源，包含全部本机办公账号。 |
 | `/cap recall --harness codex,workbuddy` | 只汇总这两个客户端。 |
 | `/cap recall --harness chatgpt,gemini --web-range year` | 在本机桌面打开浏览器，收集近一年的网页聊天。 |
 | `/cap history "缓存"` | 离线查找本机历史。省略关键词可浏览，拿到 ID 后用 `/cap history --session <id>` 阅读原文。 |

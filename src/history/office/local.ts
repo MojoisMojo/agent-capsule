@@ -1,17 +1,17 @@
 import {lstatSync,readdirSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,join} from 'node:path';
+import {basename,isAbsolute,join} from 'node:path';
 import {qoderCliProfiles} from '../../harnesses/qoder/cli/history.ts';
 import {qoderAppProfiles} from '../../harnesses/qoder/desktop/history.ts';
 import type {Source} from '../collect.ts';
 import {digest,historyTitle} from '../messages.ts';
-import type {ProfileClient} from '../clients.ts';
+import {isQoderProfile,type ProfileClient} from '../clients.ts';
 import type {SourceResult} from '../read.ts';
 import {invalid,nativeId,result,snapshot} from './common.ts';
 import {officeDatabase} from './database.ts';
 import {readLog} from './log.ts';
 
-type Candidate={profile:string;read:()=>Iterable<SourceResult>};
+type Candidate={profile:string;absent?:true;read:()=>Iterable<SourceResult>};
 
 function* logs(root:string,depth:number):Generator<string>{
   if(!lstatSync(root).isDirectory() || realpathSync(root)!==root)invalid();
@@ -119,24 +119,31 @@ const readers:Record<ProfileClient,(home:string,ifInstalled:boolean)=>Candidate[
 };
 
 export function officeSource({clients,profile,ifInstalled}:OfficeSelection,home=homedir()){
-  const profiles=new Map<string,string|null>();
+  const profiles=new Map<string,string|null>(),absent=new Map<ProfileClient,string>();
   const sources=new Map<ProfileClient,Candidate[]|undefined>();
   for(const client of clients){
     const optional=ifInstalled?.includes(client)??false;
     let choices:Candidate[];
-    try{choices=readers[client](realpathSync(home),optional);}
-    catch{sources.set(client,undefined);continue;}
-    if(optional && !choices.length)continue;
+    try{
+      // A shell HOME override is not a Windows Qoder profile root.
+      const sourceHome=process.platform==='win32' && isQoderProfile(client)?homedir():home;
+      if(!isAbsolute(sourceHome))invalid();
+      choices=readers[client](realpathSync(sourceHome),optional);
+    }catch{sources.set(client,undefined);continue;}
+    // Only the checked profile is known to be gone; other roots stay indexed.
+    const missing=optional && !profile?choices.find(c=>c.absent):undefined;
+    if(missing){absent.set(client,missing.profile);continue;}
     const matches=profile?choices.filter(c=>c.profile.startsWith(profile)):choices;
     if(profile && matches.length!==1){
       const ids=choices.map(c=>c.profile.slice(0,12));
       throw new Error('Choose one '+client+' profile with --profile. Available IDs: '+ids.join(', '));
     }
     // A full refresh owns every partition, including ones removed since the last scan.
-    profiles.set(client,profile?matches[0].profile:null);
+    // Qoder reads one configured root, so it owns only that root's profile.
+    profiles.set(client,isQoderProfile(client)?matches[0].profile:profile?matches[0].profile:null);
     sources.set(client,matches);
   }
-  return {name:'local',profiles,*read():Generator<SourceResult>{
+  return {name:'local',profiles,absent,*read():Generator<SourceResult>{
     for(const [harness,choices] of sources){
       if(!choices){yield {harness,reason:'unreadable-source'};continue;}
       for(const source of choices){

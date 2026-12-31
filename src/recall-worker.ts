@@ -10,6 +10,6 @@ export type RecallJob={selection:Parameters<typeof sshSources>[0];filter?:Harnes
 const port=parentPort;
 if(!port)throw new Error('Expected a recall worker thread.');
 const {selection,filter,office}=workerData as RecallJob;
-const receipt=await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter,
+const receipt=await collectHistory(sshSources(selection,filter,office?.clients),undefined,undefined,process.cwd(),filter,
   update=>port.postMessage({update}),office);
 port.postMessage({receipt});

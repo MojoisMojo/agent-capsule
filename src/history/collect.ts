@@ -1,4 +1,4 @@
-import {chmodSync,lstatSync,mkdirSync,realpathSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readdirSync,readSync,realpathSync,renameSync,unlinkSync,writeFileSync,type Stats} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
@@ -9,9 +9,9 @@ import {harnessCatalog,isHarness,type Harness} from '../harnesses/catalog.ts';
 import {readObservation} from '../observation-file.ts';
 import {DatabaseSync} from '../sqlite.ts';
 import {fileBuffers} from '../session-io.ts';
-import {digest,gaps,projectLabel,type Gap} from './messages.ts';
-import {beginIndex,checkedIndex,epoch,indexName,sessionPath} from './index.ts';
-import {desktopReaders,historyReaders,isProfileClient,isSSHReader,officeName} from './clients.ts';
+import {digest,projectLabel,type Gap} from './messages.ts';
+import {beginIndex,checkedIndex,epoch,indexName,sessionPath,type Refreshed} from './index.ts';
+import {historyReaders,isHistoryClient,isProfileClient,isSSHReader,officeName,profileReaders,qoderProfiles,type ProfileClient} from './clients.ts';
 import {officeSource,type OfficeSelection} from './office/local.ts';
 import {readHistory,type SourceResult,type Session,type Problem,type Reuse} from './read.ts';
 import {chineseUI,webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
@@ -25,13 +25,15 @@ export class SourceError extends Error {
 }
 export interface Source {
   profiles?:ReadonlyMap<string,string|null>;
+  selectedProfiles?:readonly ProfileClient[];
+  absent?:ReadonlyMap<ProfileClient,string>;
   authorOnly?:true;
   name:string;
   read:()=>Iterable<SourceResult>|AsyncIterable<SourceResult>;
 }
 // A combined export streams each local record to the archive and the index
 // under the same history lock. It never re-reads a changing native log.
-type LocalWriter={name:'local';profiles?:Source['profiles'];write:(accept:(row:SourceResult)=>void,db:DatabaseSync)=>Promise<void>};
+type LocalWriter={name:'local';profiles?:Source['profiles'];absent?:Source['absent'];write:(accept:(row:SourceResult)=>void,db:DatabaseSync)=>Promise<void>};
 type Status='complete'|'partial'|'failed';
 interface SourceReport {
   first?:string;
@@ -71,11 +73,97 @@ function directory(parent:string,name:string){
   return path;
 }
 
-function atomic(path:string,body:string){
+const ownedHistoryFile=(state:Stats)=>state.isFile() && state.nlink===1 && (!process.getuid || state.uid===process.getuid());
+const backupName=/^([a-f0-9]{64}\.jsonl)\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.prev$/;
+
+function transcriptSha(path:string){
+  try{
+    if(!ownedHistoryFile(lstatSync(path)) || realpathSync(path)!==path)return;
+    const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+    try{
+      if(!ownedHistoryFile(fstatSync(fd)))return;
+      const hash=createHash('sha256'),bytes=Buffer.allocUnsafe(64*1024);
+      for(let n;(n=readSync(fd,bytes,0,bytes.length,null));)hash.update(bytes.subarray(0,n));
+      return hash.digest('hex');
+    }finally{closeSync(fd);}
+  }catch{return;}
+}
+
+function reconcileBackups(folder:string,db:DatabaseSync){
+  const root=realpathSync(folder),indexed=db.prepare('SELECT sha FROM sessions WHERE path=?');
+  const entries=(path:string)=>{
+    try{
+      const state=lstatSync(path);
+      if(!state.isDirectory() || process.getuid && state.uid!==process.getuid() || realpathSync(path)!==path)return [];
+      return readdirSync(path,{withFileTypes:true});
+    }catch{return [];}
+  };
+  let failures=0;
+  for(const machine of entries(root)){
+    if(!machine.isDirectory() || !/^[a-f0-9]{64}$/.test(machine.name))continue;
+    const machineDir=join(root,machine.name);
+    for(const client of entries(machineDir)){
+      if(!client.isDirectory() || !isHistoryClient(client.name))continue;
+      const dir=join(machineDir,client.name),backups=new Map<string,string[]>();
+      for(const file of entries(dir)){
+        const match=file.isFile()?backupName.exec(file.name):null;
+        if(!match)continue;
+        const copies=backups.get(match[1])??[];
+        copies.push(join(dir,file.name));backups.set(match[1],copies);
+      }
+      for(const [name,copies] of backups){
+        // Only the committed index determines which version is safe to keep.
+        const expected=indexed.get(['sessions',machine.name,client.name,name].join('/'))?.sha;
+        if(typeof expected!=='string')continue;
+        const path=join(dir,name);
+        try{
+          const actual=transcriptSha(path);
+          if(actual===undefined && lstatSync(path,{throwIfNoEntry:false}))continue;
+          if(actual!==expected){
+            const match=copies.find(backup=>transcriptSha(backup)===expected);
+            if(!match)continue;
+            renameSync(match,path);
+          }
+          for(const backup of copies){
+            try{
+              const state=lstatSync(backup,{throwIfNoEntry:false});
+              if(state && ownedHistoryFile(state))unlinkSync(backup);
+            }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')failures++;}
+          }
+        }catch{failures++;}
+      }
+    }
+  }
+  if(failures)process.stderr.write('Could not reconcile '+failures+' interrupted history backup operation(s).\n');
+}
+
+type Backup={path:string;backup:string;published:boolean};
+type Journal={backups:Backup[];created:string[]};
+
+function atomic(path:string,body:string,journal?:Journal){
   const temp=path+'.'+randomUUID()+'.tmp';
+  let replacement:Backup|undefined;
   try{
     writeFileSync(temp,body,{flag:'wx',mode:0o600});
+    if(journal){
+      if(lstatSync(path,{throwIfNoEntry:false})){
+        // Copy rollback bytes without taking the published pathname away from readers.
+        const backup=path+'.'+randomUUID()+'.prev';
+        const original=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+        try{
+          if(!ownedHistoryFile(fstatSync(original)))throw new Error('Unsafe history file');
+          const fd=openSync(backup,'wx',0o600);
+          replacement={path,backup,published:false};
+          journal.backups.push(replacement);
+          try{
+            const bytes=Buffer.allocUnsafe(64*1024);
+            for(let n;(n=readSync(original,bytes,0,bytes.length,null));)writeFileSync(fd,bytes.subarray(0,n));
+          }finally{closeSync(fd);}
+        }finally{closeSync(original);}
+      }else journal.created.push(path);
+    }
     renameSync(temp,path);
+    if(replacement)replacement.published=true;
   }finally{if(lstatSync(temp,{throwIfNoEntry:false}))unlinkSync(temp);}
 }
 
@@ -97,7 +185,7 @@ export function prepareSession(root:string,source:string,session:Session){
   return {entry,path,body};
 }
 
-function saveSession(root:string,source:string,session:Session):Entry{
+function saveSession(root:string,source:string,session:Session,journal?:Journal):Entry{
   const {entry,path,body}=prepareSession(root,source,session);
   const state=lstatSync(path,{throwIfNoEntry:false});
   let unchanged=false;
@@ -106,7 +194,7 @@ function saveSession(root:string,source:string,session:Session):Entry{
     for(const block of fileBuffers(path))hash.update(block);
     unchanged=hash.digest('hex')===entry.sha256;
   }
-  if(!unchanged)atomic(path,body);
+  if(!unchanged)atomic(path,body,journal);
   return entry;
 }
 
@@ -207,22 +295,54 @@ export function recoverInterruptedHistory(home=capsuleHome(),notice?:()=>void){
   }finally{lock.close();}
 }
 
-export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>){
+export async function withHistory<T>(home:string,work:(root:string,folder:string,started:string,index:ReturnType<typeof beginIndex>)=>Promise<T>,
+  settleFiles?:(failure:unknown)=>void){
   mkdirSync(home,{mode:0o700,recursive:true});
   const root=directory(home,'history');
   const lock=lockHistory(root);
-  let index:ReturnType<typeof beginIndex>|undefined;
+  let index:ReturnType<typeof beginIndex>|undefined,failure:unknown;
   try{
     const folder=directory(root,'sessions');
     index=beginIndex(root,new Date().toISOString());
     return await work(root,folder,index.run,index);
-  }finally{try{index?.close();}finally{lock.close();}}
+  }catch(error){failure=error;throw error;}
+  finally{
+    // A rollback must finish before another writer can publish its files.
+    try{settleFiles?.(failure);}finally{try{index?.close();}finally{lock.close();}}
+  }
 }
 
 export type RecallProgress={stage:Harness|'start'|'ssh'|'finish';sessions:number};
 export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),local?:Source|LocalWriter,workspace=process.cwd(),selected?:readonly Harness[],
   notify?:(update:RecallProgress)=>void,office?:OfficeSelection):Promise<Receipt>{
-  return withHistory(home,async(root,folder,started,current)=>{
+  const journal:Journal={backups:[],created:[]};
+  let committed=false;
+  const settleFiles=(failure:unknown)=>{
+    const failed:{path:string;backup?:string;error:unknown}[]=[];
+    const remove=(path:string)=>{
+      try{unlinkSync(path);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')failed.push({path,error});}
+    };
+    if(committed){
+      for(const {backup} of journal.backups)remove(backup);
+      if(failed.length)process.stderr.write('Could not remove '+failed.length+' history backup file(s).\n');
+      return;
+    }
+    for(const {path,backup,published} of [...journal.backups].reverse()){
+      if(!published){remove(backup);continue;}
+      try{renameSync(backup,path);}catch(error){failed.push({path,backup,error});}
+    }
+    for(const path of journal.created)remove(path);
+    if(failed.length){
+      const message=failure instanceof Error?failure.message:String(failure);
+      const files=failed.map(({path,backup})=>displayText(path)+(backup?' (backup: '+displayText(backup)+')':''));
+      const recovery='Save any listed .prev backups first. After fixing the I/O error, rerun Recall for the affected source ' +
+        '(cap recall --local for local history) with the same configuration. Recall reconciles verified backups before refreshing the index from current logs.';
+      throw new AggregateError([failure,...failed.map(({error})=>error)],
+        [message+' Could not restore '+failed.length+' history file(s).',...files,recovery].join('\n'),{cause:failure});
+    }
+  };
+  return withHistory<Receipt>(home,async(root,folder,started,current)=>{
+    reconcileBackups(folder,current.db);
     const sessions:Entry[]=[],failures:(Problem&{source:string})[]=[];
     let stage:RecallProgress['stage']='start',last=0;
     function announce(next:RecallProgress['stage']){
@@ -244,7 +364,7 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
             failures.push({...result,source:source.name});
             report.issues[result.reason]=(report.issues[result.reason]??0)+1;
           }else{
-            const entry=saveSession(folder,source.name,result);
+            const entry=saveSession(folder,source.name,result,journal);
             // Match the default history query. Internal jobs and sidechains
             // must not extend the date range shown for a user's chats.
             for(const message of result.messages){
@@ -293,8 +413,8 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     // All selected clients publish under the same lock, run ID and source.
     const roam=local && 'read' in local && local.profiles?.has('pi-roam')?local:undefined;
     const readers=selected??(roam?[]:historyReaders);
-    const desktop=local?(roam && office?.clients.length?officeSource(office):undefined):
-      officeSource(office??{clients:selected?[]:desktopReaders});
+    const officeSelection=office??{clients:selected?[]:profileReaders,ifInstalled:qoderProfiles};
+    const desktop=local?(roam && office?.clients.length?officeSource(office):undefined):officeSource(officeSelection);
     function* ordinaryLocal(){
       if(readers.length)yield* readHistory(process.env,workspace,readers.includes('codex')?previousRollouts(root):undefined,readers,announce);
       if(desktop)yield* desktop.read();
@@ -321,35 +441,32 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
     // walk. An enumerated source can retire obsolete paths in this case too.
     const finished=new Date().toISOString();
     const profiles=roam?.profiles && desktop?new Map([...desktop.profiles,...roam.profiles]):local?.profiles??desktop?.profiles;
-    const refreshed=new Map<string,ReadonlyMap<string,string|null>>();
+    const refreshed=new Map<string,ReadonlyMap<string,Refreshed>>();
+    const remoteProfiles=new Map(remotes.map(source=>[source.name,source.profiles]));
     const retained=new Set<string>();
     for(const report of sources){
+      if(sourceFailures.some(reason=>report.issues[reason]))continue;
       const localScan=report.source==='local';
-      const accounts=localScan?profiles:undefined;
-      // Local desktop scopes own all accounts (null) or one resolved profile.
-      // Never forward those account keys to a remote refresh.
-      const clients=new Map<string,string|null>(readers.filter(id=>localScan || isSSHReader(id)).map(id=>[id,null]));
+      const accounts=localScan?profiles:remoteProfiles.get(report.source);
+      const clients=new Map<string,Refreshed>(readers.filter(id=>localScan || isSSHReader(id)).map(id=>[id,null]));
       for(const [client,owner] of accounts??[])clients.set(client,owner);
+      if(localScan)for(const [client,profile] of local?.absent??desktop?.absent??[])clients.set(client,{absent:profile});
       const profile=accounts?.get('pi-roam');
-      if(profile){
-        // A busy worker retains only its family. A failed enumeration keeps
-        // the affected client's index, without freezing the other clients.
-        for(const f of failures){
-          if(f.source!==report.source)continue;
-          if(f.harness==='pi-roam' && f.id && f.reason!=='unreadable-source')
-            retained.add(digest(sessionPath(report.source,f.harness,profile,f.id)));
-          else if(f.reason!=='no-visible-text' || isProfileClient(f.harness) || f.harness==='pi-roam')
-            clients.delete(f.harness);
-        }
-      }else{
-        const officeFailure=failures.some(problem=>problem.source===report.source && isProfileClient(problem.harness));
-        if(Object.keys(report.issues).some(reason=>
-          !gaps.includes(reason as Gap) && (officeFailure || reason!=='no-visible-text')))continue;
+      for(const f of failures){
+        if(f.source!==report.source)continue;
+        if(profile && f.harness==='pi-roam' && f.id && f.reason!=='unreadable-source')
+          retained.add(digest(sessionPath(report.source,f.harness,profile,f.id)));
+        else if(f.reason!=='no-visible-text' || isProfileClient(f.harness) || f.harness==='pi-roam')
+          clients.delete(f.harness);
       }
       refreshed.set(report.source,clients);
     }
-    const scoped=selected || profiles && (profiles.size!==desktopReaders.length || desktopReaders.some(client=>profiles.get(client)!==null));
-    const selection=scoped?[...readers,...(profiles?.keys()??[])]:undefined;
+    // A supplied profile source doesn't make a full-scan request; its ownership only allows pruning.
+    const scoped=selected!==undefined || (local && 'read' in local?
+      local.profiles!==undefined || local.absent!==undefined:
+      officeSelection.profile!==undefined || profileReaders.some(client=>!officeSelection.clients.includes(client)));
+    const remoteSelection=remotes.flatMap<string>(source=>source.selectedProfiles??[...(source.profiles?.keys()??[])]);
+    const selection=scoped?[...new Set([...readers,...(profiles?.keys()??[]),...remoteSelection])]:undefined;
     const localStatus=selection && sources[0].status==='complete'?'scoped':sources[0].status;
     const warnings=roam?.authorOnly?[chineseUI()?
       '仅包含所选 Pi Roam 发言人的主线用户原话，可能来自共享会话。离线筛选无法验证当前用户身份。':
@@ -358,12 +475,13 @@ export async function collectHistory(remotes:Source[]=[],home=capsuleHome(),loca
         'Pi Roam 共享会话可能有多位发言人。离线记录无法确认哪些用户发言来自你本人。':
         'Shared Pi Roam sessions may include several people. Offline history cannot verify which user messages are yours.']:undefined;
     const indexDeferred=current.finish({finished,status:localStatus,refreshed,retained});
+    committed=true;
     atomic(manifest,JSON.stringify({version:1,started,finished,selected:selection,
       status,complete,partial,sources,sessions,failures,warnings},null,2)+'\n');
     return {directory:root,machine:hostname(),status,complete,partial,sources,web:current.web(),
       ...(warnings?{warnings}:{}),
       ...(indexDeferred?{indexDeferred:true}:{})};
-  });
+  },settleFiles);
 }
 
 export function canBrowse(source:SourceReport){

@@ -62,7 +62,7 @@ cap history --session SESSION_ID
 
 **按月浏览**　`cap history --since 2026-03-01 --until 2026-04-01` 列出 3 月有消息的会话，按 UTC 计算，不含 4 月 1 日和无日期的消息。每条结果显示可用的会话标题和当月消息预览。加 `--json` 后，用 `nextOffset` 的值作为下一页的 `--offset`，直到返回 `null`。各页的会话条数相加就是总数，单条结果里的 `count` 表示当月消息数。
 
-**汇总范围**　默认扫描本机的 Codex、Claude Code、Pi、DSH、Antigravity，以及 WorkBuddy、千问办公和百度搭子个人版。跳过未安装的客户端，办公助手默认收录所有本机账号。桌面环境下，结果还会附上一个 5 分钟内有效的[网页收集链接](#导入网页聊天)。链接默认选中 ChatGPT、Gemini 和豆包。点开后才会启动网页收集。
+**汇总范围**　默认扫描本机的 Codex、Claude Code、Pi、DSH、Antigravity、Qoder 桌面和 CLI，以及 WorkBuddy、千问办公和百度搭子个人版。跳过未安装的客户端，办公助手默认收录所有本机账号。桌面环境下，结果还会附上一个 5 分钟内有效的[网页收集链接](#导入网页聊天)。链接默认选中 ChatGPT、Gemini 和豆包。点开后才会启动网页收集。
 
 ### 办公助手
 
@@ -148,9 +148,9 @@ cap audit ../lesson.capsule
 
 **在 Agent 里**，说「用 cap 找找这台电脑和工作站上关于缓存的讨论」，再选择工作站。没有 SSH 时，让 Agent「把聊天历史打包，方便我在另一台电脑上查」。传过去后告诉另一台电脑的 Agent「用 cap 导入这个历史包」。
 
-**在终端里**，运行 `cap recall` 选择来源，直接回车汇总本机。用 `cap recall --list-hosts` 只看别名，或用 `cap recall --host workstation` 同时汇总本机和指定工作站。SSH 只扫远端五个编程客户端，连接前请确认所选主机允许[准备运行环境并安装或更新 Capsule](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)。用 `cap history --status` 查看上次汇总时间。
+**在终端里**，运行 `cap recall` 选择来源，直接回车汇总本机。用 `cap recall --list-hosts` 只看别名，或用 `cap recall --host workstation` 同时汇总本机和指定工作站。SSH 只读取远端支持采集的编程客户端，连接前请确认所选主机允许[准备运行环境并安装或更新 Capsule](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport)。用 `cap history --status` 查看上次汇总时间。
 
-没有 SSH 时，在源设备运行 `cap recall export -o chats.hcapsule`。默认打包本机编程和办公记录，以及已入库的网页、豆包和百度搭子企业版记录。加 `--index` 同时更新本机索引。把文件传到另一台电脑后，运行 `cap recall import chats.hcapsule`。历史包供检索，想在客户端侧栏续聊，请用[会话胶囊](#跨设备交接)。
+没有 SSH 时，在源设备运行 `cap recall export -o chats.hcapsule`。默认打包本机可导出的编程和办公记录，以及已入库的网页、豆包和百度搭子企业版记录。加 `--index` 同时更新本机索引。把文件传到另一台电脑后，运行 `cap recall import chats.hcapsule`。历史包供检索，想在客户端侧栏续聊，请用[会话胶囊](#跨设备交接)。
 
 ### Pi 和 Pi Roam 历史
 

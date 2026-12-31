@@ -10,7 +10,7 @@ import {SourceError,type Source} from './collect.ts';
 import {configuredHosts,resolveHostSelection,validHost,type RecallScope} from './hosts.ts';
 import {gaps,historyTitle,projectLabel,timestamp,type Message} from './messages.ts';
 import {problems,type Problem,type SourceResult} from './read.ts';
-import {isWebClient,isProfileClient,isHistoryClient,isSSHReader} from './clients.ts';
+import {historyReaders,isWebClient,isProfileClient,isHistoryClient,isSSHReader,sshProfileReaders,type ProfileClient} from './clients.ts';
 
 // The wire format follows the initiating CLI, even if the host is newer.
 // Keep readable history available if package installation or setup fails.
@@ -27,23 +27,33 @@ const readerCommand=[
 
 const invalid=():never=>{throw new SourceError('invalid-stream');};
 
-export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(device:string)=>void):AsyncGenerator<SourceResult>{
+export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(device:string)=>void,
+  reportProfiles?:(profiles:ReadonlyMap<ProfileClient,string>)=>void):AsyncGenerator<SourceResult>{
   const reader=new FrameReader(input),decoder=new TextDecoder('utf8',{fatal:true});
-  const seen=new Set<string>();
+  const seen=new Set<string>(),checked=new Map<ProfileClient,string>();
   let count=0;
   const header=await reader.frame('history');
   if(header.version!==1)invalid();
   if(origin)origin(hashField(header.device));
+  if(header.checkedProfiles!==undefined){
+    if(origin || !Array.isArray(header.checkedProfiles) || header.checkedProfiles.length>sshProfileReaders.length)return invalid();
+    for(const entry of header.checkedProfiles){
+      if(!Array.isArray(entry) || entry.length!==2)return invalid();
+      const [harness,profile]=entry;
+      if(!isProfileClient(harness) || !isSSHReader(harness) || checked.has(harness))return invalid();
+      checked.set(harness,hashField(profile));
+    }
+  }
   for(;;){
     const frame=await reader.frame();
     if(frame.op==='done'){
       if(frame.count!==count)invalid();
       await reader.end();
+      reportProfiles?.(checked);
       return;
     }
     const harness=frame.harness;
-    // The device header is required by archive import. SSH readers remain
-    // strictly native, even when a remote sends an unexpected client.
+    // Archive imports require a device header; SSH uses its own reader allowlist.
     if(!isHistoryClient(harness)||(!origin && !isSSHReader(harness)))return invalid();
     if(++count>1000000)invalid();
     if(frame.op==='issue'){
@@ -53,7 +63,9 @@ export async function* receiveHistory(input:AsyncIterable<Uint8Array>,origin?:(d
       continue;
     }
     const id=hashField(frame.id),profile=hashField(frame.profile);
-    if(frame.op!=='begin'||seen.has(id)||!Array.isArray(frame.gaps)||frame.gaps.length>gaps.length||
+    const reported=isProfileClient(harness)?checked.get(harness):undefined;
+    if(frame.op!=='begin'||seen.has(id)||(reported!==undefined && reported!==profile)||
+       !Array.isArray(frame.gaps)||frame.gaps.length>gaps.length||
        !frame.gaps.every(gap=>gaps.includes(gap)&&gap!=='date-filtered'))return invalid();
     if(frame.dateFiltered!==undefined){
       if(!origin||frame.dateFiltered!==true||!isWebClient(harness)||
@@ -97,7 +109,8 @@ function readerProgram(){
   }catch{throw new SourceError('reader-unavailable');}
 }
 
-async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGenerator<SourceResult>{
+async function* remoteHistory(host:string,profiles:Map<string,string>,selected?:readonly (Harness|ProfileClient)[]):AsyncGenerator<SourceResult>{
+  profiles.clear();
   if(!validHost(host))throw new SourceError('ssh-config');
   const program=readerProgram();
   if(selected && !selected.every(isSSHReader))throw new SourceError('ssh-config');
@@ -126,9 +139,14 @@ async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGen
     }
   }
   try{
-    let failure:unknown;
+    let failure:unknown,checked:ReadonlyMap<ProfileClient,string>|undefined;
     try{
-      for await(const item of receiveHistory(stream())){
+      for await(const item of receiveHistory(stream(),undefined,report=>{
+        for(const harness of report.keys()){
+          if(selected && (!isSSHReader(harness)||!selected.includes(harness)))invalid();
+        }
+        checked=report;
+      })){
         if(selected && (!isSSHReader(item.harness)||!selected.includes(item.harness)))invalid();
         yield item;
       }
@@ -145,16 +163,23 @@ async function* remoteHistory(host:string,selected?:readonly Harness[]):AsyncGen
     if(failure instanceof SourceError)throw failure;
     if(code!==0||failure)throw new SourceError('interrupted');
     if(diagnostic.split(/\r?\n/).includes(setupFailed))throw new SourceError('remote-setup-failed');
+    for(const [harness,profile] of checked??[])profiles.set(harness,profile);
   }finally{
     clearTimeout(idle);clearTimeout(limit);
     if(child.exitCode===null && !child.killed)child.kill();
   }
 }
 
-export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>,selected?:readonly Harness[]):Source[]{
+export function sshSources(selection:Exclude<RecallScope,'choose'|'list'>,selected?:readonly Harness[],profileClients?:readonly ProfileClient[]):Source[]{
   const {hosts,incomplete}=selection==='all'?configuredHosts():
     {hosts:Array.isArray(selection)?selection:resolveHostSelection(selection),incomplete:false};
-  const sources:Source[]=hosts.map(host=>({name:'ssh:'+host,read:()=>remoteHistory(host,selected)}));
+  const remote=profileClients?.filter(isSSHReader)??(selected?[]:sshProfileReaders);
+  const filter=selected || sshProfileReaders.some(id=>!remote.includes(id))?[...(selected??historyReaders),...remote]:undefined;
+  // A selection is not evidence that the host checked a profile.
+  const sources:Source[]=hosts.map(host=>{
+    const profiles=new Map<string,string>();
+    return {name:'ssh:'+host,profiles,selectedProfiles:remote,read:()=>remoteHistory(host,profiles,filter)};
+  });
   if(incomplete)sources.push({name:'ssh-config',read(){throw new SourceError('ssh-config');}});
   return sources;
 }

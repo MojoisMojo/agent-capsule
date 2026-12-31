@@ -12,7 +12,7 @@ Use this client’s approval flow for the selected sources. Keep the same launch
 
 ## Everyday recall
 
-For “汇总这台电脑的聊天”, run `cap recall --local --json` directly. This covers Codex, Claude Code, Pi, DSH, Antigravity, WorkBuddy, QwenWork and DuMate. Skip absent clients. Report searchable sources and relevant gaps. Mention the number of local accounts per office client from `sources[].clients[client].accounts`. Never infer complete coverage from session counts.
+For “汇总这台电脑的聊天”, run `cap recall --local --json` directly. This covers supported local coding and office clients, including WorkBuddy, QwenWork and DuMate. Skip absent clients. Report searchable sources and relevant gaps. Mention the number of local accounts per office client from `sources[].clients[client].accounts`. Never infer complete coverage from session counts.
 
 After local or SSH collection, include any optional `browser.url` as a clickable five-minute link for the sites in `browser.sites`. In the same reply, offer the ZIP options in `webZipSources` for missing sources once, even without a desktop link. Keep this short and respect a refusal or a narrowed scope. For example, “想加上 ChatGPT、Gemini 和豆包，可以点此收集，链接 5 分钟内有效。也可以导入 ChatGPT、Gemini 或 DeepSeek 网页版的官方 ZIP。把本机路径或附件发到这里即可，稍后补也行。” Link the action text and DeepSeek using the returned URLs. Do not wait for an optional import. Keep the current results and continue. Never invent a URL.
 
@@ -33,11 +33,10 @@ For a year-end letter, start with the requested year in the index. Where support
 ## Optional local sources
 
 - **Pi Roam** — only when explicitly selected, use `cap recall --local --harness pi-roam --json` for the selected local instance. Shared sessions can contain other people’s messages. Pi and Pi Roam are separate. Installing the Skill or plugin does not select either source.
-- **Qoder** — when requested and supported, select desktop with `qoder` or CLI with `qodercli`, e.g. `cap recall --local --harness qoder,qodercli --json` for both.
 
 ## Office history
 
-Local desktop scans include every account by default. For a narrower request mix client IDs, e.g. `cap recall --harness codex,workbuddy --json`. Use one client and its 12-character ID from `profileIds` with `--profile` only for an explicit account selection. Remote scans include only the five coding clients.
+Local desktop scans include every account by default. For a narrower request mix client IDs, e.g. `cap recall --harness codex,workbuddy --json`. Use one client and its 12-character ID from `profileIds` with `--profile` only for an explicit account selection. Remote scans include only supported coding clients.
 
 For a supplied transcript run `cap recall import FILE --harness CLIENT --json` with workbuddy, qwenwork, dumate or doubao. Doubao Work and CLI retain their own source labels. Use `cap history --harness CLIENT --role user --json` to search. Missing dates stay unknown.
 
@@ -71,7 +70,7 @@ For a standalone collection, report where history is ready, contributing devices
 
 ## Package chats on this computer
 
-For an explicit local `.hcapsule` archive request covering the default clients on this computer (such as “把这台电脑的聊天打包成 .hcapsule 文件，方便我回顾”), run `cap recall export --index --json` once. This scans the eight local clients and includes indexed web and imported office chats, including Doubao. Wait for any requested browser imports to finish before exporting. It creates a private .hcapsule in the Capsule exports directory and makes this snapshot searchable here. Use `-o` for a requested file. For transfer only or no local history copy, use the export-only route below. Do not package the project or create `.zip` or `.tar` archives.
+For an explicit local `.hcapsule` archive request (such as “把这台电脑的聊天打包成 .hcapsule 文件，方便我回顾”), run `cap recall export --index --json` once. This scans local clients supported by history export and includes indexed web and imported office chats, including Doubao. Wait for any requested browser imports to finish before exporting. It creates a private .hcapsule in the Capsule exports directory and makes this snapshot searchable here. Use `-o` for a requested file. For transfer only or no local history copy, use the export-only route below. Do not package the project or create `.zip` or `.tar` archives.
 
 Use a short receipt in the user's language. Name the machine and the clients with `searchable: true` in `history.sources` when available and the web clients included in `web`. Give the earliest and latest observed chat dates if available. These dates do not guarantee continuous coverage. Give the file location and size, mention that it is unencrypted and invite the user to ask about earlier chats directly. If there are no searchable chats, say so instead.
 
@@ -84,7 +83,7 @@ For both packaging and collection, briefly name any unavailable device or client
 
 ## Collect selected harnesses
 
-The selection authorizes collection. Do not ask again. Use `cap recall --harness all --json` for the local clients and an optional desktop link. For explicit browser collection of ChatGPT, Gemini or Doubao Web, run on the user's desktop with only the requested sites. Keep sign-in and verification in the browser.
+The selection authorizes collection. Do not ask again. Use `cap recall --harness all --json` for the local clients and an optional desktop link, or pass a narrower list such as `qoder,qodercli` to `--harness`. For explicit browser collection of ChatGPT, Gemini or Doubao Web, run on the user's desktop with only the requested sites. Keep sign-in and verification in the browser.
 
 - **Extension.** Run `cap recall --harness chatgpt,gemini,doubao-web --json` for all three sites. Cap prefers the default Chrome, Chromium, Edge or Brave. If the guide opens in another browser, copy the private link into a supported browser on the same computer within five minutes. Never forward it. For an expired link, generate a fresh one. On macOS, **Show folder** highlights the extension in Finder. A `waiting-for-browser` receipt means the import is pending.
 - **Safari on a Mac.** If the user requests Safari or signs in only there, run `cap recall --safari --harness chatgpt,gemini --json` separately from machine scans. Skip the extension for those sites. On first use, guide the user through Safari → Settings → Advanced → Show features for web developers, then Develop → Allow JavaScript from Apple Events. Let the user grant macOS Automation access. If the command stops for permissions, retry once access is granted. Wait for the receipt and check `complete` and each site's status.

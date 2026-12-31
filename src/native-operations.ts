@@ -12,7 +12,7 @@ import {archive,exportSaved,type Archive} from './operations/export.ts';
 import {transferImage} from './image-transfer.ts';
 import {browserPlan,startBrowser} from './history/browser-recall.ts';
 import {isWebRange} from './history/browser-launch.ts';
-import {historyReaders} from './history/clients.ts';
+import {historyReaders,isSSHReader} from './history/clients.ts';
 import {collectionSelection} from './history/harness-scope.ts';
 import {collectLocalRoam} from './history/local.ts';
 import {collectHistory,historyText,type Receipt} from './history/collect.ts';
@@ -112,12 +112,14 @@ export function operations(bridge:{verify():void; activate:Activate;registerDsh:
       const range=values?.['web-range'];
       if(range!==undefined && (typeof range!=='string' || !isWebRange(range) || !selected?.web.length))
         throw new Error('Choose a web source and a range of since, year or all.');
-      if(selected && !selected.native.length && (!Array.isArray(scope)||scope.length))
-        throw new Error('Choose at least one coding client for SSH collection.');
+      if(selected && (!Array.isArray(scope)||scope.length)){
+        if(!selected.native.length && !selected.office.clients.some(isSSHReader))throw new Error('Choose at least one coding client for SSH collection.');
+        if(selected.office.profile)throw new Error('--profile requires a local scan.');
+      }
       const plan=browserPlan(selected?.web??[],!selected || (String(values?.harness).toLowerCase()==='all' && !range),range);
       const filter=selected?.native.length===historyReaders.length?undefined:selected?.native;
       const receipt=selected && !selected.native.length && !selected.office.clients.length?undefined:
-        await collectHistory(sshSources(scope,filter),undefined,undefined,cwd,filter,undefined,selected?.office);
+        await collectHistory(sshSources(scope,filter,selected?.office.clients),undefined,undefined,cwd,filter,undefined,selected?.office);
       const link=await startBrowser(plan);
       const offer=!selected || String(values?.harness).trim().toLowerCase()==='all';
       return {text:[receipt && historyText(receipt,'/cap',offer),link.text].filter(Boolean).join('\n'),

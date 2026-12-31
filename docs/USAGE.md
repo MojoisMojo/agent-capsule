@@ -62,7 +62,7 @@ cap history --session SESSION_ID
 
 **Browse by month** · `cap history --since 2026-03-01 --until 2026-04-01` lists chats with messages in March (UTC). It excludes April 1 and undated messages. Each result shows the chat title when available and a preview from March. With `--json`, pass `nextOffset` as `--offset` until it returns `null`. Count the items across all pages to get the number of chats. Each item's `count` is the number of messages that month.
 
-**What’s included** · Capsule checks Codex, Claude Code, Pi, DSH, Antigravity, WorkBuddy, QwenWork and DuMate Personal on this computer. It skips missing apps and includes all local office accounts by default. On a desktop, the result includes a [web collection link](#import-web-chats) valid for five minutes. The link selects ChatGPT, Gemini and Doubao by default. Your browser stays closed until you choose to use it.
+**What’s included** · Capsule checks Codex, Claude Code, Pi, DSH, Antigravity, Qoder Desktop and CLI, WorkBuddy, QwenWork and DuMate Personal on this computer. It skips missing apps and includes all local office accounts by default. On a desktop, the result includes a [web collection link](#import-web-chats) valid for five minutes. The link selects ChatGPT, Gemini and Doubao by default. Your browser stays closed until you choose to use it.
 
 ### Office chats
 
@@ -148,9 +148,9 @@ cap audit ../lesson.capsule
 
 **In Agent**, ask “Use cap to find our caching discussion on this computer and my workstation.” Pick the workstation when prompted. Without SSH, ask “Pack my chat history so I can search it on another computer.” Transfer the file and tell the other agent “Use cap to import this history archive.”
 
-**In a terminal**, run `cap recall` to select sources or press Enter for this computer. Use `cap recall --list-hosts` to list SSH aliases without connecting or `cap recall --host workstation` to include that machine. SSH scans only the five coding clients on the remote host. Choose hosts where Capsule may [prepare a runtime and install or update itself](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport). Check the last collection time with `cap history --status`.
+**In a terminal**, run `cap recall` to select sources or press Enter for this computer. Use `cap recall --list-hosts` to list SSH aliases without connecting or `cap recall --host workstation` to include that machine. SSH scans only supported coding clients on the remote host. Choose hosts where Capsule may [prepare a runtime and install or update itself](REGISTRY-PROTOCOL-V1.md#serverless-ssh-transport). Check the last collection time with `cap history --status`.
 
-Without SSH, run `cap recall export -o chats.hcapsule` on the source computer. This includes local coding and office chats plus indexed web, Doubao and DuMate Enterprise imports. Add `--index` to refresh local history at the same time. Transfer the file and run `cap recall import chats.hcapsule` on the other computer. History archives are searchable. To resume in a client’s sidebar, [transfer the session](#change-computers).
+Without SSH, run `cap recall export -o chats.hcapsule` on the source computer. This includes exportable local coding and office chats plus indexed web, Doubao and DuMate Enterprise imports. Add `--index` to refresh local history at the same time. Transfer the file and run `cap recall import chats.hcapsule` on the other computer. History archives are searchable. To resume in a client’s sidebar, [transfer the session](#change-computers).
 
 ### Pi and Pi Roam history
 

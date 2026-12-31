@@ -1,10 +1,8 @@
 import {isHarness,type Harness} from '../harnesses/catalog.ts';
 
 // Static metadata only. Listing a migration adapter must never expand a scan.
-// Desktop readers participate in local scans only. SSH uses its own allowlist.
 interface Capabilities {
   local?:'default'|'profile';
-  optIn?:true;
   ssh?:true;
   browser?:true;
   safari?:true;
@@ -14,12 +12,12 @@ interface Capabilities {
 const machine = {local:'default',ssh:true} as const;
 const desktop = {local:'profile',file:'transcript'} as const;
 const browser = {browser:true,safari:true,file:'web'} as const;
+const qoder = {local:'profile',ssh:true} as const;
 const clients = {
   pi:machine, dsh:machine, codex:machine, claude:machine, antigravity:machine,
   chatgpt:browser, gemini:browser, deepseek:{file:'web'}, 'doubao-web':{browser:true},
   workbuddy:desktop, qwenwork:desktop, dumate:desktop,
-  'qoder-cli':{local:'profile',optIn:true}, 'qoder-app':{local:'profile',optIn:true},
-  'qoder-cn-cli':{local:'profile',optIn:true}, 'qoder-cn-app':{local:'profile',optIn:true},
+  'qoder-cli':qoder, 'qoder-app':qoder, 'qoder-cn-cli':qoder, 'qoder-cn-app':qoder,
   'doubao-work':{file:'transcript'}, 'doubao-cli':{file:'transcript'},
 } as const satisfies Record<string,Capabilities>;
 
@@ -51,8 +49,10 @@ export function acceptsTranscriptFile(id:unknown):id is TranscriptSelector{
 export function isOfficeClient(id:unknown):id is OfficeClient{
   return isProfileClient(id) || capabilities(id)?.file==='transcript';
 }
-export function isOptInProfile(id:unknown):id is Matching<{optIn:true}>{
-  return capabilities(id)?.optIn===true;
+export const qoderFamilies={qoder:['qoder-app','qoder-cn-app'],qodercli:['qoder-cli','qoder-cn-cli']} as const;
+export const qoderProfiles=[...qoderFamilies.qoder,...qoderFamilies.qodercli];
+export function isQoderProfile(id:unknown):id is typeof qoderProfiles[number]{
+  return qoderProfiles.some(client=>client===id);
 }
 export function acceptsWebFile(id:unknown):id is WebFileClient{
   return capabilities(id)?.file==='web';
@@ -77,15 +77,18 @@ export function isSSHReader(id:unknown):id is RemoteReader{
   return capabilities(id)?.ssh===true;
 }
 export const historyReaders=ids.filter(isReader);
-export const desktopReaders=ids.filter(isProfileClient).filter(id=>!isOptInProfile(id));
-export const localReaders=[...historyReaders,...desktopReaders];
+export const profileReaders=ids.filter(isProfileClient);
+export const sshProfileReaders=profileReaders.filter(isSSHReader);
+export const localReaders=[...historyReaders,...profileReaders.filter(id=>!isQoderProfile(id)),
+  ...Object.keys(qoderFamilies) as (keyof typeof qoderFamilies)[]];
 export const webClients=ids.filter(isWebClient);
 export const defaultWebClients=webClients;
 export const webFileClients=ids.filter(acceptsWebFile);
 export const webHistoryClients=ids.filter(isWebHistoryClient);
 
-export function officeName(id:ProfileClient,chinese:boolean){
+export function officeName(id:ProfileClient|keyof typeof qoderFamilies,chinese:boolean){
   return {workbuddy:'WorkBuddy',qwenwork:chinese?'千问办公':'QwenWork',dumate:chinese?'百度搭子':'DuMate',
+    qoder:chinese?'Qoder 桌面':'Qoder Desktop',qodercli:'Qoder CLI',
     'qoder-cli':'Qoder CLI','qoder-app':'Qoder App','qoder-cn-cli':'Qoder CLI CN','qoder-cn-app':'Qoder CN App'}[id];
 }
 

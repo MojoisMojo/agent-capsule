@@ -7,8 +7,8 @@ import {terminalAnswer,promptChoice} from './cli-confirm.ts';
 import {byteSize} from './cli-progress.ts';
 import {clip,displayText,theme,type Display} from './cli-ui.ts';
 import {incompleteHosts,remoteSetupNotice,type HostList} from './history/hosts.ts';
-import {acceptsWebFile,webFileClients,isWebClient,type WebFileClient,localReaders,isProfileClient,officeName} from './history/clients.ts';
-import {harnessCatalog} from './harnesses/catalog.ts';
+import {acceptsWebFile,webFileClients,isWebClient,type WebFileClient,localReaders,officeName} from './history/clients.ts';
+import {harnessCatalog,isHarness} from './harnesses/catalog.ts';
 import {desktopAvailable,webRanges,isWebRange,type WebRange} from './history/browser-launch.ts';
 import {historyStatus} from './history/status.ts';
 import {importHistory,transferText} from './history/transfer.ts';
@@ -25,7 +25,7 @@ export function recallChoices(hosts:string[],web:WebCoverage,chinese=zh(),deskto
     return {label:'ZIP · '+webNames[client]+' · '+state,client};
   });
   // Keep browser-only sites after file-only sources to preserve menu numbers.
-  const local=localReaders.map(reader=>({reader,label:isProfileClient(reader)?officeName(reader,chinese):harnessCatalog[reader].displayName}));
+  const local=localReaders.map(reader=>({reader,label:isHarness(reader)?harnessCatalog[reader].displayName:officeName(reader,chinese)}));
   const browser=desktop?webClients.map(reader=>({reader,label:webSource(reader,chinese)})):[];
   return [...hosts.map(host=>({label:'SSH · '+host,host})),...services.filter(s=>isWebClient(s.client)),
     ...local,...browser.filter(s=>acceptsWebFile(s.reader)),...services.filter(s=>!isWebClient(s.client)),

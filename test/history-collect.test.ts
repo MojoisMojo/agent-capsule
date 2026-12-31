@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {collectHistory,historyText,recoverInterruptedHistory,SourceError,type Source,withHistory} from '../src/history/collect.ts';
 import {readHistory} from '../src/history/read.ts';
+import {historyStatus} from '../src/history/status.ts';
 import {planTree,snapshotTree} from '../src/tree.ts';
 import {Store} from '../src/store.ts';
 
@@ -56,6 +57,15 @@ test('the manifest only counts current sessions and never includes text or paths
   expect(manifest().sessions[0].path).toBe(a.path);
   expect(manifest().complete).toBe(1);
   expect(existsSync(join(home,'store'))).toBeFalse();
+});
+
+test('a supplied profile source cannot mark an unrequested full scan current',async()=>{
+  session();
+  const profiles=new Map([['workbuddy',null],['qwenwork',null],['dumate',null]]);
+  expect(await collectHistory([],home,{...local,profiles})).toMatchObject({status:'complete',complete:1});
+  expect(manifest().selected).toContain('workbuddy');
+  expect(manifest().selected).not.toContain('qoder-cli');
+  expect(historyStatus(home)).toMatchObject({status:'scoped',needsRecall:true});
 });
 
 test('history under custom Capsule home stays private even across workspace and resource snapshots',async()=>{

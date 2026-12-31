@@ -84,11 +84,13 @@ function rebuildPairs(db:DatabaseSync,root:string){
   }finally{reader.close();}
 }
 
+// One profile, null for every profile, or the single profile found absent.
+export type Refreshed=string|{absent:string}|null;
 interface Scan {
   finished:string;
   status:string;
-  // Source -> client -> one profile, or null for every profile.
-  refreshed:ReadonlyMap<string,ReadonlyMap<string,string|null>>;
+  // Source -> client -> profiles a refresh may retire.
+  refreshed:ReadonlyMap<string,ReadonlyMap<string,Refreshed>>;
   retained?:ReadonlySet<string>;
 }
 
@@ -213,7 +215,8 @@ export function beginIndex(root:string,run:string){
           'LEFT JOIN history_links l ON s.id=l.child WHERE source=? AND seen<>?');
         for(const row of stale.all(source,run)){
           const owner=clients.get(String(row.harness));
-          if(owner===undefined || owner!==null && owner!==row.profile)continue;
+          if(owner && typeof owner==='object'){if(owner.absent!==row.profile)continue;}
+          else if(owner===undefined || owner!==null && owner!==row.profile)continue;
           if(scan?.retained?.has(String(row.parent??row.id)))continue;
           if(row.profile)dropProfile.run(row.id);
           clear(String(row.id));

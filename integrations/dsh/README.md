@@ -46,7 +46,7 @@ Use these commands to operate the plugin directly. History stays in plain text o
 | Shortcut | What it does |
 | --- | --- |
 | `/cap sessions` | List recent sessions in this project (`-a` searches all projects). |
-| `/cap recall` | Choose SSH hosts. Only the five coding clients are scanned remotely. Add `--local` to scan the eight local clients, including every local office account. |
+| `/cap recall` | Choose SSH hosts. Only supported coding clients are scanned remotely. Add `--local` to scan supported local clients, including every local office account. |
 | `/cap recall --harness codex,workbuddy` | Collect only these two clients. |
 | `/cap recall --harness chatgpt,gemini --web-range year` | Open the browser on a local desktop to collect the past year of web chats. |
 | `/cap history "cache"` | Search local history offline. Omit the phrase to browse or use `/cap history --session <id>` to read a result. |

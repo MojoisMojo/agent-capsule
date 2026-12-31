@@ -1,6 +1,7 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {closeSync,constants,createReadStream,createWriteStream,lstatSync,mkdirSync,openSync,statfsSync,unlinkSync,writeFileSync} from 'node:fs';
-import {dirname,join,resolve} from 'node:path';
+import {homedir} from 'node:os';
+import {dirname,isAbsolute,join,resolve} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {createGunzip,createGzip} from 'node:zlib';
 import {capsuleHome} from '../capsule-paths.ts';
@@ -23,7 +24,7 @@ import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeSource} from './office/local.ts';
 import {officeArchive} from './office/archive.ts';
-import {type WebHistoryClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isWebClient} from './clients.ts';
+import {type WebHistoryClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isQoderProfile,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -61,10 +62,13 @@ export async function exportHistory(path:string|undefined,workspace:string,home=
   // A named office snapshot remains usable offline. Full exports and indexed
   // refreshes read desktop databases once, alongside the programming clients.
   const fresh=all || index || selected.native.length>0;
-  const desktop=officeSource({clients:fresh?selected.indexed.filter(isProfileClient):[],profile:profileId},env.HOME);
+  const profileClients=fresh?selected.indexed.filter(isProfileClient):[],userHome=env.HOME||homedir();
+  // On POSIX, an empty HOME also empties homedir(); don't silently drop desktop clients.
+  if(profileClients.length && !isAbsolute(userHome))throw new Error('Set HOME to an absolute path before exporting history.');
+  const desktop=officeSource({clients:profileClients,profile:profileId,ifInstalled:selected.ifInstalled},userHome);
   const indexedOffices=all?[...selected.indexed,'doubao' as const]:selected.indexed;
   if(path===undefined){
-    const prefix=clients?.every(isOfficeSelector)?'office-':'chats-';
+    const prefix=clients?.every(id=>isOfficeSelector(id) && !isQoderProfile(id))?'office-':'chats-';
     const name=prefix+new Date().toISOString().replace(/[:.]/g,'-')+suffix;
     path=index?join(exportDirectory(home),name):name;
   }
@@ -117,7 +121,7 @@ export async function exportHistory(path:string|undefined,workspace:string,home=
       yield bytes;
     }
     if(!all)for(const id of selected.indexed){
-      if(fresh && isProfileClient(id))continue;
+      if(isProfileClient(id) && (fresh || selected.ifInstalled.includes(id)))continue;
       if(id==='doubao'?[...accounts.keys()].some(key=>key.startsWith('doubao-')):accounts.has(id))continue;
       throw new Error('No indexed '+id+' sessions to export.');
     }
@@ -134,7 +138,10 @@ export async function exportHistory(path:string|undefined,workspace:string,home=
     if(!refresh && (selected.web.length || selected.indexed.length))recoverInterruptedHistory(home);
     if(!refresh)await write();
     const filter=selected.native.length===historyReaders.length?undefined:selected.native;
-    const history=refresh?await collectHistory([],home,{name:'local',write,profiles:desktop.profiles},workspace,filter):undefined;
+    // The requested office selection decides whether the index counts as fully refreshed.
+    const history=refresh?await collectHistory([],home,{
+      name:'local',write,profiles:desktop.profiles,absent:desktop.absent,
+    },workspace,filter,undefined,{clients:profileClients,profile:profileId,...(selected.ifInstalled.length?{ifInstalled:selected.ifInstalled}:{})}):undefined;
     const officeAccounts=Object.fromEntries([...accounts].map(([key,ids])=>[key,ids.size]));
     return {action:'export' as const,file,officeAccounts,sessions,partial,skipped,messages,bytes:lstatSync(file).size,encrypted:false,history,web,clients};
   }catch(error){
@@ -313,7 +320,7 @@ export function transferText(receipt:Awaited<ReturnType<typeof transferHistory>>
   const chat=command==='/cap';
   if(receipt.action==='export'){
     const local=receipt.history?.sources[0];
-    const kind=!receipt.clients?'local':receipt.clients.every(isOfficeSelector)?'indexed office':'selected';
+    const kind=!receipt.clients?'local':receipt.clients.every(id=>isOfficeSelector(id) && !isQoderProfile(id))?'indexed office':'selected';
     return [
       receipt.history && local?'Packed on '+displayText(receipt.history.machine)+' · '+sourceCoverage(local):
         'Exported '+receipt.sessions+' '+kind+' sessions · '+receipt.messages+' messages · '+

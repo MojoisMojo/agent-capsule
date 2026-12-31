@@ -40,7 +40,7 @@ import {transferHistory,transferText} from './history/transfer.ts';
 import {receiveBrowser} from './history/receive-browser.ts';
 import {chineseUI,webClients,webZipSources} from './history/web-coverage.ts';
 import {collectionSelection} from './history/harness-scope.ts';
-import {defaultWebClients,isSafariClient,historyReaders,localReaders} from './history/clients.ts';
+import {defaultWebClients,isSafariClient,historyReaders,isSSHReader,localReaders} from './history/clients.ts';
 import {browserPlan,startBrowser} from './history/browser-recall.ts';
 import {isHistoryBusy} from './history/browser-failure.ts';
 import {browserDirectory,desktopAvailable,launchBrowser,isWebRange} from './history/browser-launch.ts';
@@ -245,15 +245,17 @@ try {
     const {native,web,office}=explicit??(chosen && !chosen.readers.length ? {native:[],web:[],office:{clients:[]}} :
       collectionSelection({harness:(chosen?.readers??localReaders).join(',')}));
     if(range && !web.length)throw new CliUsageError('Choose a web source with --web-range, e.g. --harness chatgpt,gemini.');
-    if(!native.length && (!Array.isArray(selection)||selection.length))
-      throw new CliUsageError('Choose at least one native harness for SSH collection.');
+    if(!Array.isArray(selection)||selection.length){
+      if(!native.length && !office.clients.some(isSSHReader))throw new CliUsageError('Choose at least one coding client for SSH collection.');
+      if(explicit?.office.profile)throw new CliUsageError('--profile requires a local scan.');
+    }
     const filter=native.length===historyReaders.length?undefined:native;
     const implicit=chosen?chosen.implicit && range==='since' && !requested:!explicit;
     const plan=browserPlan(web,implicit || (String(values.harness).toLowerCase()==='all' && !range),range);
     if(!picking && !native.length && web.length)recover();
     const receipt=!native.length && !office.clients.length?undefined:interactive?
       await interactiveRecall({selection,filter,office},err,!!plan && !plan.standby):
-      await collectHistory(sshSources(selection,filter),undefined,undefined,process.cwd(),filter,undefined,office);
+      await collectHistory(sshSources(selection,filter,office.clients),undefined,undefined,process.cwd(),filter,undefined,office);
     // Release the index lock before opening a browser or waiting for files.
     const {browser,browserError,text:link}=await startBrowser(plan);
     if(receipt||browser){

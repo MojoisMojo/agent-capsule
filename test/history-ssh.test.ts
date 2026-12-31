@@ -1,13 +1,15 @@
 import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {harnessCatalog,registeredHarnesses} from '../src/harnesses/catalog.ts';
 import {version} from '../package.json' with {type:'json'};
 import {configuredHosts,listedHosts,selectHostNumbers} from '../src/history/hosts.ts';
 import {receiveHistory} from '../src/history/ssh.ts';
-import {writeFrame} from '../src/binary-frames.ts';
+import {searchHistory} from '../src/history/search.ts';
+import {historyFrames} from '../src/history/frames.ts';
+import {FrameReader,frameBytes,writeFrame} from '../src/binary-frames.ts';
 import {chatCommand} from '../integrations/chat-command.ts';
 import {retainHostIO} from '../integrations/host-io.ts';
 import {ChatSelections} from '../src/chat-pull.ts';
@@ -16,7 +18,7 @@ let root:string,home:string;
 const node=process.env.CAPSULE_NODE24??Bun.which('node')!;
 const shell=Bun.which('sh')!;
 beforeEach(()=>{
-  root=mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'recall-ssh-'));
+  root=realpathSync(mkdtempSync(join(process.env.AGENT_GO_TEST_TMP??tmpdir(),'recall-ssh-')));
   home=join(root,'local');
   mkdirSync(join(home,'.ssh','parts'),{recursive:true});
 });
@@ -65,7 +67,7 @@ test('numbered replies select ranges and exclusions within the exact displayed l
 
 test('Pi and DSH show SSH choices without collecting or sending a history notice until a scope is chosen',async()=>{
   // The worker inherits explicit client profiles even when HOME is replaced.
-  const profiles=registeredHarnesses.map(id=>harnessCatalog[id].homeVariable);
+  const profiles=[...registeredHarnesses.map(id=>harnessCatalog[id].homeVariable),'QODER_CONFIG_DIR','QODERCN_CONFIG_DIR'];
   const original=Object.fromEntries(['HOME','CAPSULE_HOME','PATH',...profiles].map(key=>[key,process.env[key]]));
   const bin=join(root,'bin'),state=join(home,'.capsule'),calls=join(home,'calls');
   mkdirSync(bin);
@@ -150,7 +152,9 @@ test('packaged CLI sends its reader to Node and Bun, keeps partial results and n
     'echo "$2" >> "$ROOT/contacted"',
     'case "$2" in denied) echo "Permission denied HIDDEN" >&2; exit 255 ;; offline) exit 255 ;; peer|laptop|missing|nvm) ;; *) exit 92 ;; esac',
     'export HOME="$ROOT/remote" PATH="$ROOT/$2"',
+    'if [ -f "$ROOT/qoder-root" ]; then IFS= read -r QODER_CONFIG_DIR < "$ROOT/qoder-root"; export QODER_CONFIG_DIR; fi',
     'if [ "$2" = nvm ]; then export HOME="$ROOT/nvm-user"; fi',
+    'if [ -f "$ROOT/old-v1" ]; then exec /bin/cat "$ROOT/old-v1"; fi',
     'cd "$HOME"',
     'exec "$SHELL" -c "$3"',
   ].join('\n'),{mode:0o700});
@@ -223,6 +227,57 @@ test('packaged CLI sends its reader to Node and Bun, keeps partial results and n
   expect(run('--local','--host','peer').status).not.toBe(0);
   expect(JSON.parse(run('--host','laptop').stdout)).toMatchObject({complete:2,status:'complete'});
   expect(JSON.parse(run('--host','nvm').stdout)).toMatchObject({complete:2,status:'complete'});
+  // Only the SSH host has Qoder CLI: the receipt still names the selected remote clients.
+  const qoderId='e4000000-bbbb-4ccc-8ddd-000000000001',prompt='user:e4000000-bbbb-4ccc-8ddd-000000000002';
+  const project=join(remote,'.qoder','projects','example');
+  mkdirSync(project,{recursive:true});
+  writeFileSync(join(project,qoderId+'.jsonl'),[
+    {type:'runtime-config',sessionId:qoderId},
+    {type:'user',sessionId:qoderId,entrypoint:'cli',isSidechain:false,uuid:prompt,parentUuid:null,timestamp:'2026-06-03T04:05:06.100Z',
+      humanInput:{text:'remote Qoder',mode:'prompt'},origin:{kind:'human'},message:{role:'user',content:'remote Qoder'}},
+    {type:'active-leaf',sessionId:qoderId,leafUuid:prompt,explicit:false},
+  ].map(row=>JSON.stringify(row)).join('\n'));
+  const remoteQoder=run('--host','laptop','--harness','qodercli');
+  expect(remoteQoder.status,remoteQoder.stderr).toBe(0);
+  const remoteOnly=JSON.parse(remoteQoder.stdout);
+  expect(remoteOnly).toMatchObject({partial:1});
+  expect(JSON.parse(readFileSync(join(remoteOnly.directory,'manifest.json'),'utf8')).selected).toEqual(['qoder-cli','qoder-cn-cli']);
+  // The host switches its Qoder CLI root: only the root it reports is ever pruned here.
+  const qoderTexts=()=>searchHistory(['Qoder'],{role:'user'},join(home,'.capsule')).items.map(({text})=>text).sort();
+  const custom=join(root,'qoder-custom'),empty=join(root,'qoder-empty'),qoderRoot=join(root,'qoder-root');
+  const file=join(custom,'projects','example',qoderId+'.jsonl');
+  const text=readFileSync(join(project,qoderId+'.jsonl'),'utf8').replaceAll('remote Qoder','custom remote Qoder');
+  const recallQoder=()=>{
+    const result=run('--host','laptop','--harness','qodercli');
+    expect(result.status,result.stderr||result.stdout).toBe(0);
+  };
+  mkdirSync(dirname(file),{recursive:true});
+  writeFileSync(file,text);
+  writeFileSync(qoderRoot,custom+'\n');
+  recallQoder();
+  expect(qoderTexts()).toEqual(['custom remote Qoder','remote Qoder']);
+  mkdirSync(join(empty,'projects'),{recursive:true});
+  writeFileSync(qoderRoot,empty+'\n');
+  recallQoder();
+  expect(qoderTexts()).toEqual(['custom remote Qoder','remote Qoder']);
+  rmSync(qoderRoot);
+  recallQoder();
+  expect(qoderTexts()).toEqual(['custom remote Qoder','remote Qoder']);
+  const legacy=join(root,'old-v1');
+  writeFileSync(legacy,Buffer.concat([...historyFrames([])]));
+  recallQoder();
+  expect(qoderTexts()).toEqual(['custom remote Qoder','remote Qoder']);
+  rmSync(legacy);
+  writeFileSync(qoderRoot,custom+'\n');
+  rmSync(file);
+  recallQoder();
+  expect(qoderTexts()).toEqual(['remote Qoder']);
+  writeFileSync(file,text);
+  recallQoder();
+  expect(qoderTexts()).toEqual(['custom remote Qoder','remote Qoder']);
+  rmSync(custom,{recursive:true});
+  recallQoder();
+  expect(qoderTexts()).toEqual(['remote Qoder']);
 },30000);
 
 test('standalone Node without built-in SQLite still streams file sessions and reports unsupported databases',async()=>{
@@ -238,6 +293,42 @@ test('standalone Node without built-in SQLite still streams file sessions and re
   for await(const row of receiveHistory((async function*(){yield run.stdout;})()))rows.push(row);
   expect(rows).toContainEqual({harness:'dsh',reason:'unsupported-database'});
   expect(rows).toContainEqual(expect.objectContaining({harness:'pi',messages:[expect.objectContaining({text:'still visible'})]}));
+});
+
+test.skipIf(process.platform==='win32')('the SSH reader rejects an empty home instead of scanning the working directory',()=>{
+  log(home,'not a home directory');
+  const run=spawnSync(node,['--input-type=module','-'],{
+    input:readFileSync(join(import.meta.dir,'../lib/history-reader.js')),
+    cwd:home,env:{HOME:'',PATH:process.env.PATH},timeout:10000});
+  expect(run.status).not.toBe(0);
+  expect(run.stdout.byteLength).toBe(0);
+  expect(run.stderr.toString()).toContain('SSH history requires an absolute home directory');
+});
+
+test('v1 checked-profile metadata leaves the session frames unchanged and requires a complete stream',async()=>{
+  const profile='a'.repeat(64),checked=[['qoder-cli',profile]] as const;
+  const bytes=Buffer.concat([...historyFrames([{
+    harness:'claude',id:profile,profile,gaps:[],messages:[{id:profile,role:'user',time:null,text:'synthetic Claude'}],
+  }],undefined,checked)]);
+  const input=(body:Buffer)=>(async function*(){yield body;})();
+  const reader=new FrameReader(input(bytes));
+  expect(await reader.frame('history')).toMatchObject({version:1,checkedProfiles:checked});
+  expect(await reader.frame('begin')).toMatchObject({harness:'claude'});
+  const reports:unknown[]=[];
+  const report=(profiles:ReadonlyMap<string,string>)=>reports.push([...profiles]);
+  const complete=receiveHistory(input(bytes),undefined,report);
+  expect(await complete.next()).toMatchObject({done:false,value:{harness:'claude'}});
+  expect(reports).toEqual([]);
+  expect((await complete.next()).done).toBeTrue();
+  expect(reports).toEqual([checked]);
+  const truncated=receiveHistory(input(bytes.subarray(0,-1)),undefined,report);
+  await truncated.next();
+  await expect(truncated.next()).rejects.toThrow();
+  expect(reports).toEqual([checked]);
+  for(const extra of [{checkedProfiles:[...checked,...checked]}, {device:profile,checkedProfiles:checked}]){
+    const stream=Buffer.concat([frameBytes({op:'history',version:1,...extra}),frameBytes({op:'done',count:0})]);
+    await expect(receiveHistory(input(stream),'device' in extra?()=>{}:undefined).next()).rejects.toThrow('invalid-stream');
+  }
 });
 
 test('interrupted or forged SSH sessions are never yielded before a verified end frame',async()=>{

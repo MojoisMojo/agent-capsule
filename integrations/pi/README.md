@@ -31,7 +31,7 @@ Pi’s `@` file completion also works here, for example `/cap load @"team review
 
 ## Collect conversation history
 
-Run `/cap history --status` to check the last local collection. Use `/cap recall` to choose SSH hosts to include alongside this computer (coding clients only on remote hosts) or `/cap recall --local` for the eight local clients. Select a mix with `/cap recall --harness pi,workbuddy`. The receipt shows where private plaintext JSONL was written and which sources had gaps. Only a short receipt goes to the next model turn.
+Run `/cap history --status` to check the last local collection. Use `/cap recall` to choose SSH hosts to include alongside this computer (coding clients only on remote hosts) or `/cap recall --local` for supported local clients. Select a mix with `/cap recall --harness pi,workbuddy`. The receipt shows where private plaintext JSONL was written and which sources had gaps. Only a short receipt goes to the next model turn.
 
 Use `/cap history` to browse, `/cap history "cache" --role user` to search locally and `/cap history --session <id>` to read a result. These commands work offline.
 

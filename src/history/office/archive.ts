@@ -4,8 +4,8 @@ import {join} from 'node:path';
 import {readObservation} from '../../observation-file.ts';
 import {DatabaseSync,openReadOnlyDatabase,sqliteBackend} from '../../sqlite.ts';
 import {checkedIndex,indexName,sessionPath,sessionTitles} from '../index.ts';
-import {digest,gaps,type Message} from '../messages.ts';
-import {doubaoClients,type OfficeClient,type OfficeSelector} from '../clients.ts';
+import {digest,gaps,timestamp,type Message} from '../messages.ts';
+import {doubaoClients,isQoderProfile,type OfficeClient,type OfficeSelector} from '../clients.ts';
 import type {Session} from '../read.ts';
 import {officeTime} from './common.ts';
 
@@ -41,7 +41,8 @@ export function* officeArchive(home:string,selectors:OfficeSelector[],profileId?
       else clients.add(selector);
     }
     for(const harness of clients){
-      const selected=rows.all(harness).filter(row=>!importsOnly || row.source!=='local');
+      const readTime=isQoderProfile(harness)?timestamp:officeTime;
+      const selected=rows.all(harness).filter(row=>!String(row.source).startsWith('ssh:') && (!importsOnly || row.source!=='local'));
       const profiles=new Set(selected.map(row=>hash(row.profile)));
       const matches=[...profiles].filter(key=>profileId===undefined || key.slice(0,12)===profileId);
       if(profileId && !importsOnly && matches.length>1)
@@ -62,7 +63,7 @@ export function* officeArchive(home:string,selectors:OfficeSelector[],profileId?
         const messages:Message[]=[];
         for(const line of bytes.toString('utf8').trimEnd().split('\n')){
           const {id,role,time,text,sidechain}=JSON.parse(line);
-          if(sidechain || !['user','assistant'].includes(role) || officeTime(time)!==time || !text || typeof text!=='string')invalid();
+          if(sidechain || !['user','assistant'].includes(role) || readTime(time)!==time || !text || typeof text!=='string')invalid();
           messages.push({id:hash(id),role,time,text});
         }
         yield {harness,id,profile,title:getTitle(String(row.id),String(row.sha)),messages,gaps:flags};

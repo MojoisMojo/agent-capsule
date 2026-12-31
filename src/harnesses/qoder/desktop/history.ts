@@ -17,17 +17,19 @@ const limit=32_768;
 
 export function qoderAppProfiles(home:string,harness:AppClient,ifInstalled=false){
   const {platform,directory}=layouts[harness];
+  const profile=digest(harness,'stable');
+  // Report the fixed profile even when the database is absent, so a refresh prunes only that profile.
+  const missing={profile,absent:true as const,read:()=>[]};
   if(process.platform!==platform){
-    if(ifInstalled)return [];
+    if(ifInstalled)return [missing];
     invalid();
   }
-  const root=platform==='darwin'?join(home,'Library','Application Support'):process.env.APPDATA;
-  if(!root && ifInstalled)return [];
-  if(!root || !isAbsolute(root))invalid();
-  const path=join(root,directory,'main.sqlite');
-  if(ifInstalled && !lstatSync(path,{throwIfNoEntry:false}))return [];
-  const file=platform==='win32'?join(realpathSync(root),directory,'main.sqlite'):path;
-  const profile=digest(harness,'stable');
+  const location=platform==='darwin'?join(home,'Library','Application Support'):process.env.APPDATA;
+  if(!location || !isAbsolute(location))invalid();
+  const root=platform==='win32'?realpathSync(location):location;
+  if(platform==='win32' && !lstatSync(root).isDirectory())invalid();
+  const file=join(root,directory,'main.sqlite');
+  if(ifInstalled && !lstatSync(file,{throwIfNoEntry:false}))return [missing];
   return [{profile,read:()=>qoderAppDatabase(file,profile,harness)}];
 }
 
