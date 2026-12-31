@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       groups: ${{ steps.plan.outputs.groups }}
+      docs: ${{ steps.docs.outcome }}
     steps:
       - name: Check out the merge and its parents
         uses: &checkout-action actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -32,13 +33,19 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
-      - name: Preview affected groups alongside the full run
+      - name: Select affected groups
         id: plan
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bun --no-env-file scripts/pr-plan.ts
+      - name: Check documentation without installing dependencies
+        id: docs
+        if: contains(fromJSON(steps.plan.outputs.groups), 'docs')
+        run: bun --no-env-file run check:docs
 
   check:
+    needs: plan
+    if: &code contains(fromJSON(needs.plan.outputs.groups), 'quality')
     name: Core checks (${{ inputs.native && 'macOS' || 'Linux' }})
     runs-on: ${{ inputs.native && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 25
@@ -84,27 +91,33 @@ jobs:
         run: |
           bun run check:quality
           bun .github/release-notes.ts
-      - name: Core — CLI, store integrity, recovery and sharing
+      - &core
+        name: Core — CLI, store integrity, recovery and sharing
         id: core
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(fromJSON(needs.plan.outputs.groups), 'core') }}
         run: bun run test:core
-      - name: Migration — client matrix and portable regressions
+      - &migration
+        name: Migration — client matrix and portable regressions
         id: migration
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(fromJSON(needs.plan.outputs.groups), 'migration') }}
         run: bun run test:migration
-      - name: History — collection, indexing and transfers
+      - &history
+        name: History — collection, indexing and transfers
         id: history
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(fromJSON(needs.plan.outputs.groups), 'history') }}
         run: bun run test:history
-      - name: Platform — paths, launchers and file handling
+      - &platform
+        name: Platform — paths, launchers and file handling
         id: platform
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(fromJSON(needs.plan.outputs.groups), 'platform') }}
         run: bun run test:platform
 
       - &send
         name: Export synthetic sessions for the other OS
+        if: &exchange-files contains(fromJSON(needs.plan.outputs.groups), 'migration')
         run: node scripts/migration-smoke.mjs send outgoing
       - uses: &upload actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: *exchange-files
         with: &archive
           name: synthetic-sessions-${{ runner.os == 'Windows' && 'win32' || 'posix' }}
           path: |
@@ -113,13 +126,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Select Node 26 for SQLite compatibility
-        if: runner.os == 'Linux'
+        if: &history26 runner.os == 'Linux' && contains(fromJSON(needs.plan.outputs.groups), 'history')
         uses: *setup-node
         with:
           node-version: '26'
       - name: History — Node 26 SQLite and FTS5 regressions
         id: history26
-        if: runner.os == 'Linux'
+        if: *history26
         run: bun run test:history
       - name: Run native regressions in the macOS sandbox
         id: native
@@ -137,6 +150,8 @@ jobs:
           bun run test:corpus
 
   windows:
+    needs: plan
+    if: *code
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -152,20 +167,29 @@ jobs:
       - *bun
       - *install
       - *build
-      - name: Windows — quality, store, migration, history and file identity
-        run: bun run check:pr
+      - name: Windows — types, docs and units
+        id: quality
+        run: bun run check:quality
+      - *core
+      - *migration
+      - *history
+      - *platform
       - name: Verify packaged commands and PowerShell resume
+        if: contains(fromJSON(needs.plan.outputs.groups), 'core') || contains(fromJSON(needs.plan.outputs.groups), 'platform')
         run: ./scripts/windows-smoke.ps1
       - *send
       - name: Restore on Windows through a batch launcher
+        if: *exchange-files
         run: node scripts/migration-smoke.mjs receive outgoing
       # All four legs restore locally. Only one publishes the Windows archive.
       - uses: *upload
-        if: matrix.os == 'windows-2025' && matrix.node == '24'
+        if: contains(fromJSON(needs.plan.outputs.groups), 'migration') && matrix.os == 'windows-2025' && matrix.node == '24'
         with: *archive
 
   # Provision the optional sandbox only on its own disposable hosted VM.
   windows-rebuild:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.groups), 'platform')
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -186,7 +210,8 @@ jobs:
         run: node node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js windows-uninstall
 
   exchange:
-    needs: [check, windows]
+    needs: [plan, check, windows]
+    if: *exchange-files
     strategy:
       fail-fast: false
       matrix:
@@ -238,25 +263,36 @@ jobs:
           node <<'NODE'
           const fs = require('node:fs');
           const jobs = JSON.parse(process.env.JOBS);
+          const names = ['quality', 'core', 'migration', 'history', 'platform'];
+          let selected;
+          try { selected = JSON.parse(jobs.plan?.outputs?.groups); } catch {}
+          const docs = Array.isArray(selected) && selected.length === 1 && selected[0] === 'docs';
+          const code = Array.isArray(selected) && selected[0] === 'quality'
+            && selected.every(name => names.includes(name)) && new Set(selected).size === selected.length;
+          const valid = process.env.GITHUB_EVENT_NAME === 'pull_request'
+            ? docs || code : code && selected.length === names.length;
+          const needs = name => valid && selected.includes(name);
           const groups = jobs.check?.outputs ?? {};
           const checks = [
-            ['PR plan', jobs.plan?.result],
-            ['Quality', groups.quality],
-            ['Core', groups.core],
-            ['Migration', groups.migration],
-            ['History', groups.history],
-            ['Platform', groups.platform],
-            [process.env.EXTRA, groups.extra],
-            ['Build, checks and export', jobs.check?.result],
-            ['Windows matrix', jobs.windows?.result],
-            ['Windows sandbox rebuild', jobs['windows-rebuild']?.result],
-            ['Cross-OS exchange', jobs.exchange?.result],
+            ['PR plan', jobs.plan?.result, true],
+            ['Valid selection', valid ? 'success' : 'invalid', true],
+            ['Documentation', jobs.plan?.outputs?.docs, docs],
+            ['Build and checks', jobs.check?.result, code],
+            ['Windows matrix', jobs.windows?.result, code],
+            ['Windows sandbox rebuild', jobs['windows-rebuild']?.result, needs('platform')],
+            ['Cross-OS exchange', jobs.exchange?.result, needs('migration')],
           ];
+          // A skipped job has no step outputs. A job that ran must account for every step.
+          if (code) {
+            for (const name of names) checks.push([name[0].toUpperCase() + name.slice(1), groups[name], needs(name)]);
+            checks.push([process.env.EXTRA, groups.extra, needs('history')]);
+          }
           const lines = ['## PR Gate', '', '| Check | Result |', '| --- | --- |'];
-          for (const [name, result] of checks) {
+          for (const [name, result, required] of checks) {
+            const expected = required ? 'success' : 'skipped';
             lines.push(`| ${name} | ${result || 'missing'} |`);
-            if (result !== 'success') {
-              fs.writeSync(2, `::error::${name} did not succeed (${result || 'missing'})\n`);
+            if (result !== expected) {
+              fs.writeSync(2, `::error::${name} expected ${expected}, got ${result || 'missing'}\n`);
               process.exitCode = 1;
             }
           }

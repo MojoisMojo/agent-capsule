@@ -87,5 +87,5 @@ if (import.meta.main) {
   const json = JSON.stringify(groups);
   console.log(json);
   if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, 'groups=' + json + '\n');
-  if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, 'Proposed PR checks: ' + groups.join(', ') + '\n');
+  if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, 'Selected checks: ' + groups.join(', ') + '\n');
 }

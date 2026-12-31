@@ -53,9 +53,21 @@ After building, run `bun run check:pr` for all five groups on your host, or run 
 
 The [test lists](scripts/test-suites.ts) are shared with CI. Linux runs the groups on Node 24 and repeats History with Node 26 for SQLite compatibility. The native macOS dispatch runs the native corpus instead of the Node 26 repeat. The DSH receipt test in History needs a prepared `CAPSULE_DSH_RUNTIME` and skips when it is absent.
 
-Use `bun scripts/pr-plan.ts origin/dev` with the PR base ref to preview the groups for committed changes. The [path rules](scripts/pr-plan.ts) cover directories and individual files that have yet to move. Test files inherit their group from the test lists. Renames count both paths. Unclassified changes, empty or unavailable diffs, pushes and manual runs select all groups. CI currently shows the plan alongside a full run.
+Use `bun scripts/pr-plan.ts origin/dev` with the PR base ref to preview the groups for committed changes. The [path rules](scripts/pr-plan.ts) cover directories and individual files that have yet to move. Test files inherit their group from the test lists. Renames count both paths. Unclassified changes, empty or unavailable diffs, pushes and manual runs select all groups. For a PR, CI runs the union of the affected groups.
 
-The **PR Gate** summary lists each group and the platform jobs. A failed, cancelled, skipped or missing required result fails the gate. Check the first failing step before investigating dependent jobs marked as skipped. Local `check:pr` covers one host. The hosted checks below also exercise packaging, sandbox provisioning and cross-OS transfers.
+| Change | Checks |
+| --- | --- |
+| Root README, installation, contributing or security guide, ordinary Markdown under `docs/` | `check:docs` alone, with no build or Windows jobs |
+| History or browser | Quality and History, including Node 26 |
+| Migration | Quality and Migration, including two-way archive exchange |
+| Platform | Quality and Platform, including Windows sandbox rebuild |
+| CLI helpers | Quality and Core |
+| Skill instructions | Quality, Core and History |
+| Shared code, session format specifications, build tools or workflows | All groups |
+
+Code checks run the selected groups on Linux and the Windows matrix. When moving a file, map its destination before dropping the old entry. Once a directory covers the whole module, remove the individual entries.
+
+The **PR Gate** summary lists each group and the platform jobs. Only checks excluded by the plan may be skipped. A failed, cancelled, skipped or missing required result fails the gate. Check the first failing step before investigating dependent jobs marked as skipped. Local `check:pr` covers one host. The hosted checks below also exercise packaging, sandbox provisioning and cross-OS transfers.
 
 ### Platform checks
 
