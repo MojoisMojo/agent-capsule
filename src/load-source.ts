@@ -2,7 +2,7 @@ import {existsSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {unbundle} from './bundle.ts';
-import {pullHub} from './static-hub.ts';
+import {pullHub} from './transport/static-hub.ts';
 import type {Store} from './store.ts';
 
 function storedRef(store:Store,value:string){

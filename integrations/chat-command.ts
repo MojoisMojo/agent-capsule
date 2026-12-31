@@ -18,7 +18,7 @@ import type {CaptureRecords,load} from '../src/image.ts';
 import {remoteSetupNotice,recallScope,recallUsage,numberedFlags,numberedUsage} from '../src/history/hosts.ts';
 import {isHistorySelector} from '../src/history/clients.ts';
 import {checkRecallSelectors,historyFlags,lookupStrings} from '../src/history/options.ts';
-import {resolveTarget} from '../src/remotes.ts';
+import {resolveTarget} from '../src/transport/remotes.ts';
 import {resolveWorkspace,type DiscoveredSession} from '../src/session-discovery.ts';
 import {assertHash,Store} from '../src/store.ts';
 import {hostIO,hostRequest,skippedLinks,withHostCapture} from './host-io.ts';

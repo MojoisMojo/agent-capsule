@@ -4,7 +4,7 @@ import {join,resolve} from 'node:path';
 import {workflows} from '../examples/starter-agents/workflows.ts';
 import {codexRecord,codexId,codexTimestamp,codexTeachingMessages} from '../src/codex-rollout.ts';
 import {legacyTemplate} from './legacy-template.ts';
-import {buildHub} from '../src/static-hub.ts';
+import {buildHub} from '../src/transport/static-hub.ts';
 import {Store} from '../src/store.ts';
 import type {Image,RecordValue,TreeNode} from '../src/types.ts';
 

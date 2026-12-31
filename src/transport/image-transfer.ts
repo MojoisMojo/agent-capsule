@@ -1,7 +1,7 @@
-import {assertDistributionRef} from './distribution.ts';
-import {pushRegistry,pullRegistry} from './registry.ts';
-import {syncSSH,pullSSH} from './ssh.ts';
-import {Store,sync} from './store.ts';
+import {assertDistributionRef} from '../distribution.ts';
+import {pushRegistry,pullRegistry} from '../registry.ts';
+import {syncSSH,pullSSH} from '../ssh.ts';
+import {Store,sync} from '../store.ts';
 
 interface TransferOptions {
   ref?:string;

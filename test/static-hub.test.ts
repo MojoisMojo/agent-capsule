@@ -6,7 +6,7 @@ import {dirname,join,resolve} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {buildStarterImages} from '../scripts/build-starter-hub.ts';
-import {buildHub,pullHub} from '../src/static-hub.ts';
+import {buildHub,pullHub} from '../src/transport/static-hub.ts';
 import {Store} from '../src/store.ts';
 import {auditShare} from '../src/share-audit.ts';
 import {workflows} from '../examples/starter-agents/workflows.ts';

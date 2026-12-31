@@ -11,7 +11,7 @@ import type {auditShare} from '../share-audit.ts';
 import type {collectStore} from '../gc.ts';
 import type {Store} from '../store.ts';
 import type {fork} from '../image.ts';
-import type {transferImage} from '../image-transfer.ts';
+import type {transferImage} from '../transport/image-transfer.ts';
 
 const short=(digest:string)=>digest.slice(0,12);
 const details=(rows:Pair[],view:Display)=>pairs(rows,view.columns??80,theme(view.color).dim);
