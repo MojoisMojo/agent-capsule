@@ -174,6 +174,17 @@ test('Mac browsers can reveal the extension in Finder and expired links send use
   }
 });
 
+test('the guide explains first and later collections only for the default range',()=>{
+  const guide=installationGuide.bind(null,'extension','chrome-extension://example','example',['gemini'],Date.now()+10000,'linux');
+  for(const standby of [true,false]){
+    const page=guide({standby});
+    expect(page).toContain('首次收集全部可见会话，之后只收集新增或有变化的会话。');
+    expect(page).toContain('all visible chats the first time, then only new or updated chats');
+  }
+  for(const range of ['year','all'] as const)
+    expect(guide({range})).not.toMatch(/首次收集|the first time/);
+});
+
 test('optional Mac links keep the Safari fallback in chat and diagnostics only offer a supported browser',()=>{
   const guide=installationGuide.bind(null,'extension','chrome-extension://example','example',['gemini'],Date.now()+10000,'darwin');
   const optional=guide({standby:true,range:'year'});

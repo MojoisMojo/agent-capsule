@@ -46,7 +46,8 @@ export function installationGuide(directory:string,origin:string,job:string,site
   const siteName=(site:WebClient)=>t(webName(site,false),webName(site,true));
   const time=range==='year'?t('Past year · Dated messages only','近一年 · 只保存有日期的消息'):
     range==='all'?t('All visible chats','全部可见会话'):
-    t('Since last collection · All on first run','上次收集后 · 首次收集全部');
+    t('Collect all visible chats the first time, then only new or updated chats.',
+      '首次收集全部可见会话，之后只收集新增或有变化的会话。');
   const choices=`<fieldset id="sites">
 <legend>${t('Choose websites','选择网站')}</legend>
 ${sites.map(site=>`<label><input type="checkbox" name="site" value="${site}"${!standby||defaultWebClients.includes(site)?' checked':''}>${siteName(site)}</label>`).join('')}
@@ -87,7 +88,7 @@ main.single{display:block;max-width:710px}
 article,aside{background:white;border:1px solid var(--line);border-radius:18px;padding:24px 26px;min-width:0;box-shadow:0 3px 8px #12332605}
 article{border-color:#bfd6ca}
 .subhead{justify-content:space-between}
-.time{background:#e8f5ee;color:#115a47;padding:4px 10px;border-radius:7px;font-size:13px;font-weight:600}
+.time{background:#e8f5ee;color:#115a47;padding:4px 10px;border-radius:7px;font-size:13px;font-weight:600;text-wrap:balance}
 p,small,.intro{color:var(--muted)}
 small{display:block;font-size:13px}
 .intro{margin:9px 0 0}
