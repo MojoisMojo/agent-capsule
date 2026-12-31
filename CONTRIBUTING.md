@@ -39,6 +39,8 @@ Build first. The build generates the Pi projection types used by TypeScript. It 
 
 ### Reproduce a PR check
 
+For a documentation change, run `bun run check:docs` from a Git checkout with Bun. It checks internal links, public names, essential installation and usage instructions, machine paths and common credential formats. It needs no dependency installation or build. Keep credentials out of examples even when their format is unknown to the scanner.
+
 After building, run `bun run check:pr` for all five groups on your host, or run just the failing group below. On Linux and macOS the integration tests use the project sandbox. Install ripgrep and enable the system sandbox. Linux also needs `bwrap` and `socat`.
 
 | Group | Command | Linux and macOS | Windows |

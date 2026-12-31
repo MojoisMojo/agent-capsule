@@ -76,6 +76,7 @@
     "build:cli": "bun scripts/build-cli.ts",
     "dev:setup": "bun scripts/dev-setup.ts",
     "dev:install": "bun scripts/install-local-dev.ts",
+    "check:docs": "bun scripts/check-public-paths.ts && bun scripts/check-public-docs.ts && bun test ./test/doc-essentials.test.ts",
     "test:sandbox": "bun scripts/sandbox-test.ts",
     "test": "bun scripts/test.ts",
     "test:unit": "bun scripts/test.ts --unit",

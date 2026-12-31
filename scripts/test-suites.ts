@@ -14,7 +14,10 @@ const piHistory = ['pi-history', 'pi-roam-history'];
 const platform = ['host-fs', 'windows-sessions', 'windows-launchers', 'windows-rebuild'];
 
 export const posixGroups = {
-  '--quality': [...units, 'harness-adapters', 'readme', 'release-workflow', 'pr-suites', 'ci-workflow', 'pr-plan'],
+  '--quality': [
+    ...units, 'harness-adapters', 'readme', 'doc-essentials', 'public-docs',
+    'release-workflow', 'pr-suites', 'ci-workflow', 'pr-plan',
+  ],
   '--core': [
     ...store, 'core', 'stat-cache', 'cli-workflow', 'launch-entry', 'skill-refresh', 'agent-onboarding',
     'cli-feedback', 'static-hub', 'portable', 'cli-ssh',
