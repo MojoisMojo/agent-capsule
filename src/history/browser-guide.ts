@@ -1,6 +1,6 @@
 import {launch} from './browser-opener.ts';
 import {dirname} from 'node:path';
-import {chineseUI,deepseekExportSteps,webName,webSource,webZipSources} from './web-coverage.ts';
+import {chineseUI,deepseekExportSteps,webName,webZipSources} from './web-coverage.ts';
 import {defaultWebClients,isSafariClient,type WebClient} from './clients.ts';
 
 // Reveal only the prepared folder. The browser never supplies a command or path.
@@ -39,21 +39,20 @@ ${(['deepseek','chatgpt','gemini'] as const).map(site=>`<div class="source">
 }
 
 export function installationGuide(directory:string,origin:string,job:string,sites:WebClient[],expires:number,platform=process.platform,
-  {diagnose=false,standby:picker=false,range}:{diagnose?:boolean;standby?:boolean;range?:'year'|'all'}={}){
+  {diagnose=false,standby=false,range}:{diagnose?:boolean;standby?:boolean;range?:'year'|'all'}={}){
   const path=directory.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const language=chineseUI()?'zh':'en';
   const mac=platform==='darwin',safari=sites.filter(isSafariClient);
-  const sources=(zh:boolean)=>sites.map(site=>webSource(site,zh)).join(' + ');
   const siteName=(site:WebClient)=>t(webName(site,false),webName(site,true));
   const time=range==='year'?t('Past year · Dated messages only','近一年 · 只保存有日期的消息'):
     range==='all'?t('All visible chats','全部可见会话'):
     t('Since last collection · All on first run','上次收集后 · 首次收集全部');
-  const choices=picker?`<fieldset id="sites">
+  const choices=`<fieldset id="sites">
 <legend>${t('Choose websites','选择网站')}</legend>
-${sites.map(site=>`<label><input type="checkbox" name="site" value="${site}"${defaultWebClients.includes(site)?' checked':''}>${siteName(site)}</label>`).join('')}
-</fieldset>`:'';
+${sites.map(site=>`<label><input type="checkbox" name="site" value="${site}"${!standby||defaultWebClients.includes(site)?' checked':''}>${siteName(site)}</label>`).join('')}
+</fieldset>`;
   let alternatives='';
-  if(picker){
+  if(standby){
     if(mac && safari.length)alternatives+='<p>'+t('Ask your agent to use Safari on this Mac for ','也可请 Agent 在本机用 Safari 收集 ')+safari.map(siteName).join(' / ')+t('.','。')+'</p>';
   }else if(!diagnose){
     if(mac && safari.length)alternatives+='<p>'+t('Only signed in through Safari? Run this command in Terminal.','只在 Safari 登录了？在终端运行以下命令。')+
@@ -79,7 +78,6 @@ header b{letter-spacing:.16em;color:var(--green);font-size:14px;display:flex;gap
 header b:before{content:"";width:21px;height:9px;border:2px solid;border-radius:10px;transform:rotate(-42deg);background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
 #language{display:flex;align-items:center;gap:6px;margin-left:auto;background:white;color:var(--green);border:1px solid var(--line);padding:6px 11px}
 #language:hover{background:#eef9f3;border-color:#80bba4}
-@media(max-width:680px){header>span{order:1;flex-basis:100%}}
 .heading{justify-content:space-between;margin:14px 0 22px}
 h1,h2,p,ol{margin:0}
 h1{font-size:clamp(27px,4vw,34px);letter-spacing:-.025em;line-height:1.25}
@@ -129,7 +127,7 @@ a:hover{text-decoration:underline}a span{margin-left:4px;font-size:15px}
 @media(max-width:860px){main{grid-template-columns:1fr}body{max-width:700px;margin-top:22px;padding:0 16px}}
 @media(max-width:510px){article,aside{padding:18px 16px}.heading{margin-bottom:16px}fieldset{gap:6px}label{padding:7px 8px;gap:5px;font-size:14px}#show{float:none;display:block;margin:0 0 8px}.action code{flex-basis:100%}ol{padding-left:17px}}
 </style>
-<header><b>CAPSULE</b>${picker?'':t(sources(false),sources(true))}
+<header><b>CAPSULE</b>
 <button id="language" type="button" lang="${language==='zh'?'en':'zh'}">
 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
 <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
@@ -142,7 +140,7 @@ a:hover{text-decoration:underline}a span{margin-left:4px;font-size:15px}
   t('Signed-in sites go first. Sign in when prompted to continue saving chats to local History.','先收集已登录网站的聊天，保存到本机 History。其他网站按提示登录后会自动续收。')}</p>
 ${choices}
 <div class="run"><span id="state" role="status">${t('Checking for the extension…','正在检测扩展…')}</span>
-${picker?`<button id="start" hidden>${t('Start collection','开始收集')}</button>`:''}</div>
+<button id="start" hidden>${diagnose?t('Start check','开始检查'):t('Start collection','开始收集')}</button></div>
 <section id="handoff" hidden>
 <strong>${t('Open this link on this computer in','请在这台电脑上用以下浏览器打开链接')} Chrome / Chromium / Edge / Brave</strong>
 <div class="action"><code id="link"></code><button id="copyLink"></button></div>
@@ -170,10 +168,9 @@ ${alternatives}
 </div>
 </li>
 </ol>
-<small id="note">${picker?t('After installation, return here and click Start collection. Allow access to the selected sites when asked.',
-'安装完成后回到本页，点「开始收集」。首次使用时，请允许访问所选网站。'):
-  t('Keep this tab open. Installation is detected automatically. Allow access to the selected sites and sign in if asked.',
-'请保留此页，安装后会自动继续。首次使用时，请允许访问所选网站，按需登录。')}</small>
+<small id="note">${diagnose?t('After installation, return here and click Start check.','安装完成后回到本页，点「开始检查」。'):
+  t('After installation, return here and click Start collection. Allow access to the selected sites when asked.',
+'安装完成后回到本页，点「开始收集」。首次使用时，请允许访问所选网站。')}</small>
 </section>
 </article>
 ${diagnose?'':zipGuide()}
@@ -241,43 +238,42 @@ get('show').onclick=async()=>{
   setTimeout(()=>button.disabled=false,2000);
 };
 const target='${origin}/launch.html';
-const launch=()=>location.replace(target+'#${job}.'+lang);
-const picker=${picker},start=get('start'),sites=get('sites');
+const start=get('start'),sites=get('sites');
 const selected=()=>Array.from(sites.querySelectorAll('input:checked'),item=>item.value);
 let ready=false;
 function expire(){
+  ready=false;
   text(state,'This link expired. Return to your chat for a new link or restart collection.',
     '连接已过期，请回到刚才的聊天获取新链接，或重新启动收集。');
   install.hidden=get('handoff').hidden=true;
-  if(picker)sites.hidden=start.hidden=true;
+  sites.hidden=start.hidden=true;
 }
-if(picker){
-  sites.hidden=!supported;
-  sites.onchange=()=>{
-    if(!ready)return;
-    start.disabled=!selected().length;
-    if(start.disabled)text(state,'Select at least one website.','请至少选择一个网站。');
-    else text(state,'Extension connected.','扩展已连接。');
-  };
-  start.onclick=async()=>{
-    if(!ready || start.disabled || !selected().length)return;
-    if(Date.now()>=${expires})return expire();
-    start.disabled=sites.disabled=true;
-    try{
-      const result=await fetch(location.pathname+'/select',{method:'POST',headers:{'x-capsule-sites':selected().join(',')},signal:AbortSignal.timeout(4000)});
-      if(result.status===409 || result.status===403){
-        text(state,'This link is already in use. Return to the first tab or restart collection.',
-          '链接已在使用中，请回到先前的标签页，或重新启动收集。');
-        return;
-      }
-      if(!result.ok)throw new Error();
-      launch();
-    }catch{
-      text(state,'Couldn’t reach Capsule. Retry or restart collection.','未能连接本机 Capsule，请重试或重新启动收集。');
-      start.disabled=sites.disabled=false;
+sites.hidden=!supported;
+sites.onchange=()=>{
+  if(!ready)return;
+  start.disabled=!selected().length;
+  if(start.disabled)text(state,'Select at least one website.','请至少选择一个网站。');
+  else text(state,'Extension connected.','扩展已连接。');
+};
+start.onclick=async()=>{
+  if(!ready || start.disabled || !selected().length)return;
+  if(Date.now()>=${expires})return expire();
+  start.disabled=sites.disabled=true;
+  try{
+    const result=await fetch(location.pathname+'/select',{method:'POST',headers:{'x-capsule-sites':selected().join(',')},signal:AbortSignal.timeout(4000)});
+    if(result.status===409 || result.status===403){
+      text(state,'This link is already in use. Return to the first tab or restart collection.',
+        '链接已在使用中，请回到先前的标签页，或重新启动收集。');
+      return;
     }
-  };
-}
+    if(!result.ok)throw new Error();
+    location.replace(target+'#${job}.'+lang);
+  }catch{
+    if(Date.now()>=${expires})return expire();
+    text(state,'Couldn’t reach Capsule. Retry or restart collection.','未能连接本机 Capsule，请重试或重新启动收集。');
+    start.disabled=sites.disabled=false;
+  }
+};
 async function connect(){
   if(Date.now()>=${expires})return expire();
   if(!supported){
@@ -288,7 +284,7 @@ async function connect(){
   }
   try{
     if((await fetch(target,{cache:'no-store',signal:AbortSignal.timeout(2000)})).ok){
-      if(!picker)return launch();
+      if(Date.now()>=${expires})return expire();
       ready=true;
       install.hidden=true;
       start.hidden=false;

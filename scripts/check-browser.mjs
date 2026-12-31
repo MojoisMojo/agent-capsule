@@ -141,6 +141,7 @@ try{
     }finally{if(cli.exitCode===null)cli.kill();}
   };
   const mock={};
+  let chatRequests=0;
   const verificationPages=new Set();
   const limitedPages=new Set();
   const paths=['https://chatgpt.com/*','https://gemini.google.com/*','https://www.doubao.com/*'];
@@ -156,6 +157,7 @@ try{
       if(Object.hasOwn(mock,url))await send('Page.navigate',{url},sessionId);
     }
     if(m.method==='Fetch.requestPaused'){
+      chatRequests++;
       const url=m.params.request.url;
       // A resource that never completes keeps Chrome's status at loading.
       if(url==='https://chatgpt.com/slow-image')return;
@@ -168,8 +170,22 @@ try{
   });
   await intercept(chat.sessionId);
   await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:'page'}]});
-  // The CLI selects the sites and exits. No native host registration, toolbar
-  // click or extra confirmation. A disposable extension has fixture grants.
+  // Even with site permissions in place, a CLI selection only preselects
+  // sites on the guide. The extension must wait for a click before collecting.
+  const startGuide=async(browser,page)=>{
+    const before=chatRequests;
+    page??=await createPage(browser.url);
+    await waitFor(page,'document.getElementById("start")?.hidden===false');
+    assert.equal(await page.evaluate('location.href'),browser.url);
+    assert.deepEqual(await page.evaluate('Array.from(document.querySelectorAll("#sites input"),el=>el.checked && el.value)'),browser.sites);
+    assert.equal(await page.evaluate('document.getElementById("start").innerText'),browser.diagnose?'Start check':'Start collection');
+    assert.equal(await page.evaluate('document.querySelectorAll("#exports a").length'),browser.diagnose?0:3);
+    if(browser.range==='year')assert.match(await page.evaluate('document.querySelector(".time").innerText'),/Past year/);
+    assert.equal(chatRequests,before);
+    await page.evaluate('document.getElementById("start").click()');
+    await waitFor(page,'location.pathname==="/auto.html"');
+    return page;
+  };
   const webHome=join(root,'web-history');
   const inHistory=(home,...args)=>{
     const r=spawnSync(process.execPath,['lib/cli.js',...args,'--json'],{encoding:'utf8',
@@ -199,7 +215,7 @@ try{
   assert.match(steps[2],/Copy folder path.*Load unpacked.*folder picker/s);
   assert.ok(await job.evaluate('["show","copy"].every(id => document.getElementById(id).getClientRects().length > 0)'));
   assert.equal(await job.evaluate('document.getElementById("path").textContent'),launch.directory);
-  assert.match(await job.evaluate('document.querySelector("header").textContent'),/ChatGPT \(Web\).*Gemini \(Web\)/);
+  assert.ok(await job.evaluate('document.getElementById("start").hidden'));
   mock['https://chatgpt.com/']='<nav><a href="/c/select">Select</a></nav>';
   mock['https://chatgpt.com/c/select']='<main><div data-turn-key="x"><div data-message-id="own"><time datetime="2026-01-01T01:00:00+08:00"></time><div data-user-message-bubble>cli-test-first</div></div><div data-markdown-text-style="assistant-message">undated answer <time datetime="2024-10-10">quoted date</time></div></div></main>';
   // A slow second site used to leave the first work tab behind as a
@@ -208,7 +224,9 @@ try{
     setTimeout(()=>document.querySelector('nav').innerHTML='<a href="/app/select">Select</a>',9500);
   </script>`;
   mock['https://gemini.google.com/app/select']='<user-query><span class="query-timestamp" title="2026年1月1日 13:20">13:20</span><div class="query-text">cli-test-second</div></user-query><model-response data-timestamp="1767225600"><message-content>epoch time</message-content></model-response>';
+  assert.equal(chatRequests,0);
   const {id:jobId}=await send('Extensions.loadUnpacked',{path:launch.directory});
+  await startGuide(launch,job);
   await waitFor(job,'document.getElementById("state")?.textContent.includes("Scanning sidebar · ChatGPT")',150);
   const workTabs=async()=> (await send('Target.getTargets')).targetInfos.filter(tab=>
     tab.type==='page' && /^https:\/\/(chatgpt\.com|gemini\.google\.com)\//.test(tab.url)).map(tab=>tab.targetId);
@@ -403,7 +421,7 @@ try{
     mock[gem]='<nav><a href="/app/download">Get app</a><a href="/app/abc">Example</a></nav>'+
       '<button hidden>Sign in</button><user-query><button>Sign in</button></user-query>';
     mock[gem+'/abc']=()=>{reads++;return '<model-response><message-content>before-signin</message-content></model-response>'};
-    const page=await createPage(launch.url);
+    const page=await startGuide(launch);
     await waitFor(page,waiting,160);
     await waitFor(page,'document.getElementById("receipt").textContent.includes("1 new")');
     assert.match(await page.evaluate('document.getElementById("state").textContent'),/ChatGPT/);
@@ -444,7 +462,7 @@ try{
         };
       </script>`;
     mock[dou]='<main aria-hidden="true"><button data-testid="to_login_button">登录</button></main><div role="dialog">Promotion</div>';
-    const all=await createPage(cli('recall','--harness','chatgpt,gemini,doubao-web').browser.url);
+    const all=await startGuide(cli('recall','--harness','chatgpt,gemini,doubao-web').browser);
     await waitFor(all,waiting);
     assert.ok(await all.evaluate('document.getElementById("chatgptPause").hidden'));
     assert.match(await all.evaluate('document.getElementById("state").textContent'),/ChatGPT.*Gemini.*Doubao/);
@@ -492,7 +510,7 @@ try{
     const message=text=>'<main><div data-message-author-role="user"><div class="markdown">'+text+'</div></div></main>';
     mock[gpt+'c/before']=()=>{prefix++;return message('prefix-kept')};
     mock[gpt+'c/again']=signedOut;
-    const single=await createPage(cli('recall','--harness','chatgpt').browser.url);
+    const single=await startGuide(cli('recall','--harness','chatgpt').browser);
     await waitFor(single,waiting,200);
     await waitFor(single,'document.getElementById("receipt").textContent.includes("1 new")');
     await signIn(gpt+'c/again',message('resumed-tail'));
@@ -503,7 +521,7 @@ try{
     assert.equal(cli('history','resumed-tail').items.length,1);
     await close(single);
     mock[gpt]=signedOut;
-    const cancelled=await createPage(cli('recall','--harness','chatgpt').browser.url);
+    const cancelled=await startGuide(cli('recall','--harness','chatgpt').browser);
     await waitFor(cancelled,waiting);
     await send('Target.closeTarget',{targetId:(await worker(gpt)).targetId});
     await waitFor(cancelled,finished);
@@ -519,7 +537,7 @@ try{
     mock[endpoint]=()=>++attempts===1 ? JSON.stringify({code:401,message:'登录状态验证失败'}) :
       JSON.stringify({code:0,message:'登录成功',downlink_body:{pull_singe_chain_downlink_body:{has_more:false,
         messages:[{message_id:'1',index_in_conv:1,sender_type:1,content:'signed-back-in'}]}}});
-    const expired=await createPage(cli('recall','--harness','doubao-web').browser.url);
+    const expired=await startGuide(cli('recall','--harness','doubao-web').browser);
     await waitFor(expired,waiting,160);
     await pause(2000);
     assert.equal(attempts,1);
@@ -548,7 +566,7 @@ try{
   mock[detail]=dated('annual-first');
   const collectYear=async()=>{
     const launch=webCli('recall','--harness','chatgpt','--web-range','year').browser;
-    const page=await createPage(launch.url);
+    const page=await startGuide(launch);
     await waitFor(page,'!!document.getElementById("sidebarLog")',300);
     assert.match(await page.evaluate('document.querySelector("main > p").textContent'),/Past year/);
     assert.equal(await page.evaluate('document.getElementById("missed").textContent'),'0');
@@ -599,7 +617,7 @@ try{
     mock['https://gemini.google.com/app']='<nav><a href="/app/select">Select</a></nav>';
     mock['https://gemini.google.com/app/select']='<model-response data-timestamp="'+Date.parse(stamp)+'"><message-content>other-site</message-content></model-response>';
     const pausedJob=async sites=>{
-      const page=await createPage(webCli('recall','--harness',sites,'--web-range','year').browser.url);
+      const page=await startGuide(webCli('recall','--harness',sites,'--web-range','year').browser);
       await waitFor(page,'!!document.getElementById("sidebarLog")',300);
       const raw=await page.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.text())');
       assert.doesNotMatch(raw,/before-pause|\/c\/|无法打开|https?:|[a-f0-9]{32}|\d+:\d+:\d+/);
@@ -659,7 +677,7 @@ try{
     mock[site+'c/three']=dated('saved-tail');
     mock['https://gemini.google.com/app']='<nav><a href="/app/next">Next</a></nav>';
     mock['https://gemini.google.com/app/next']='<model-response data-timestamp="'+Date.parse(stamp)+'"><message-content>during-cooldown</message-content></model-response>';
-    const resumed=await createPage(webCli('recall','--harness','chatgpt,gemini','--web-range','year').browser.url);
+    const resumed=await startGuide(webCli('recall','--harness','chatgpt,gemini','--web-range','year').browser);
     await waitFor(resumed,'document.getElementById("chatgptPause")?.textContent.includes("resume")',200);
     const deadline=await resumed.evaluate('Number(localStorage.getItem("capsule.retryAfter.chatgpt"))');
     assert.ok(deadline>Date.now());
@@ -680,7 +698,7 @@ try{
     // Preserve the 429 backoff but do not sit idle for a minute.
     limitedPages.add(site);
     const before=requests.length;
-    const denied=await createPage(webCli('recall','--harness','chatgpt','--web-range','year').browser.url);
+    const denied=await startGuide(webCli('recall','--harness','chatgpt','--web-range','year').browser);
     await waitFor(denied,'!!document.getElementById("sidebarLog")');
     assert.ok(await denied.evaluate('Number(localStorage.getItem("capsule.retryAfter.chatgpt"))-Date.now()>55000'));
     assert.match(await denied.evaluate('document.getElementById("state").textContent'),/Site paused/);
@@ -719,7 +737,7 @@ try{
   mock['https://gemini.google.com/app']=`<nav><a href="/app/${marker}">${marker}</a>
     <a href="/u/2/app/other">Other</a><div hidden><a href="/app/no">Hidden</a></div></nav>`;
   mock[doubao+'/chat/']='<div data-testid="flow_chat_sidebar"><a href="/chat/123">Example</a></div>';
-  const diag=await createPage(diagnostic.url);
+  const diag=await startGuide(diagnostic);
   await waitFor(diag,'!!document.getElementById("sidebarLog")',320);
   const fileLog=join(root,'capsule-sidebar.json');
   for(let i=0;i<60&&!existsSync(fileLog);i++)await pause(100);
@@ -738,7 +756,7 @@ try{
   await diag.evaluate('for (const site of ["chatgpt","gemini","doubao-web"]) localStorage.setItem("capsule.retryAfter."+site,String(Date.now()+60000))');
   await send('Target.closeTarget',{targetId:diag.targetId});
   const pausedCheck=webCli('recall','diagnose-web').browser;
-  const pausedDiag=await createPage(pausedCheck.url);
+  const pausedDiag=await startGuide(pausedCheck);
   await waitFor(pausedDiag,'!!document.getElementById("sidebarLog")');
   const reasons=await pausedDiag.evaluate('fetch(document.getElementById("sidebarLog").href).then(r=>r.json()).then(log=>log.sites.map(s=>s.reason))');
   assert.deepEqual(reasons,['rateLimited','rateLimited','rateLimited']);
@@ -748,7 +766,7 @@ try{
   await send('Target.closeTarget',{targetId:pausedDiag.targetId});
   console.log('Sidebar-only diagnostic, late pagination, automatic download and privacy passed');
   await send('Extensions.uninstall',{id:jobId});
-  // With no pre-granted host access the only action is browser consent.
+  // Installation in another tab leaves the guide waiting until the user returns.
   const fresh=webCli('recall','--harness','gemini').browser;
   const permission=await createPage(fresh.url);
   await waitFor(permission,'document.getElementById("install")?.hidden===false');
@@ -757,6 +775,10 @@ try{
   await waitFor(permission,'document.hidden');
   const {id:freshId}=await send('Extensions.loadUnpacked',{path:fresh.directory});
   assert.equal(freshId,jobId);
+  await waitFor(permission,'document.getElementById("start")?.hidden===false');
+  assert.equal(await permission.evaluate('document.hidden'),true);
+  await send('Target.activateTarget',{targetId:permission.targetId});
+  await startGuide(fresh,permission);
   await waitFor(permission,'document.getElementById("authorize")?.hidden===false');
   await waitFor(permission,'!document.hidden',25);
   await switchLanguage(permission,'zh');

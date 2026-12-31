@@ -12,14 +12,15 @@ const root=resolve(import.meta.dir,'..');
 const read=(relativePath:string)=>readFileSync(join(root,relativePath),'utf8');
 
 test('browser collection is discoverable from both homepages, the user guides and agent instructions',()=>{
-  for(const [home,manual,heading] of [
-    ['README.md','docs/USAGE.md','Import web chats'],
-    ['README.zh-CN.md','docs/USAGE.zh-CN.md','导入网页聊天'],
+  for(const [home,manual,heading,start] of [
+    ['README.md','docs/USAGE.md','Import web chats','Start collection'],
+    ['README.zh-CN.md','docs/USAGE.zh-CN.md','导入网页聊天','开始收集'],
   ]){
     const collect=read(home).split(/^### (?:Collect chats|聊天汇总)$/m)[1].split(/^## /m)[0];
     const anchor=heading.toLowerCase().replaceAll(' ','-');
     expect(decodeURI(Bun.markdown.html(collect))).toContain('href="'+manual+'#'+anchor+'"');
     const web=read(manual).split('## '+heading+'\n')[1].split(/^## /m)[0];
+    expect(web).toContain(start);
     for(const phrase of ['ChatGPT','Gemini','DeepSeek','--harness deepseek','https://chat.deepseek.com/','cap recall --safari','Chromium','--web-range year','cap recall --harness chatgpt,gemini'])
       expect(web).toContain(phrase);
   }
@@ -31,6 +32,7 @@ test('browser collection is discoverable from both homepages, the user guides an
   }
   const guide=read('skills/agent-capsule/recall/README.md');
   expect(guide).toContain('waiting-for-browser');
+  expect(guide).toContain('Start collection');
   expect(guide).toContain('Allow JavaScript from Apple Events');
 });
 

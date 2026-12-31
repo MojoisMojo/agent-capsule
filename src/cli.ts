@@ -169,8 +169,8 @@ try {
       if(positionals.length!==2)throw new CliUsageError('Usage: cap recall diagnose-web [--json]');
       const browser=await launchBrowser(defaultWebClients,'diagnose');
       await printOutput(values.json?JSON.stringify({browser}):[
-        chineseUI()?'正在检查网页侧栏。浏览器会下载诊断日志，不会打开会话或写入历史。':
-          'Checking web sidebars. The browser will download a log without opening chats or writing to History.',
+        chineseUI()?'在引导页点「开始检查」。浏览器会下载诊断日志，不会打开会话或写入历史。':
+          'Click Start check in the browser guide. The browser will download a log without opening chats or writing to History.',
         browser.url,
       ].join('\n'));
       process.exit(0);
@@ -355,10 +355,10 @@ try {
       const steps=chineseUI()?['打开 Chrome、Chromium、Edge 或 Brave 的扩展管理页。',
         '打开「开发者模式」（Edge 中叫「开发人员模式」）。',
         '把整个 extension 文件夹拖入扩展管理页，或点「加载未打包的扩展程序」（Edge 叫「加载解压缩的扩展」），在文件夹选择框中粘贴上方路径并确认。',
-        '运行 cap recall 选择来源，浏览器会自动连接。']:['Open the extensions page in Chrome, Chromium, Edge or Brave.',
+        '运行 cap recall 选择网站，在引导页点「开始收集」。']:['Open the extensions page in Chrome, Chromium, Edge or Brave.',
         'Turn on Developer mode.',
         'Drag the entire extension folder onto the extensions page, or click Load unpacked and paste the path above into the folder picker. Confirm the folder.',
-        'Run cap recall to collect selected sources. The browser will connect automatically.'];
+        'Run cap recall, select websites and click Start collection in the browser guide.'];
       await printOutput(values.json?JSON.stringify({directory,steps}):[displayText(directory),...steps].join('\n'));
       process.exit(0);
     }
