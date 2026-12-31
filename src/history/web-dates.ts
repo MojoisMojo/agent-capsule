@@ -1,5 +1,5 @@
 import type {DatabaseSync} from '../sqlite.ts';
-import {webClients} from './clients.ts';
+import {webClients,type WebClient} from './clients.ts';
 import {digest,type Message} from './messages.ts';
 import type {Session} from './read.ts';
 
@@ -100,13 +100,35 @@ function mergeWindowedPreviews(db:DatabaseSync){
   `);
 }
 
-// A title, a prompt alone, or the position in a sidebar is insufficient.
-// Match a complete, unique question AND answer from the same service.
+// Takeout HTML records whole seconds and can include a reply. JSON may
+// retain fractions of a second but only supplies the prompt. Prefer the
+// answered copy at the same instant. For a rounded time require a unique
+// pair, so a later import can undo the match if another candidate appears.
+function mergeTakeout(db:DatabaseSync){
+  db.exec(`
+    WITH candidates AS (
+      SELECT a.sid,a.answered,
+        row_number() OVER (PARTITION BY a.prompt,m.at ORDER BY a.answered DESC,a.sid) AS priority,
+        sum(a.answered) OVER w AS answers,
+        min(m.at) FILTER (WHERE a.answered=0) OVER w AS firstPrompt,
+        max(m.at) FILTER (WHERE a.answered=0) OVER w AS lastPrompt
+      FROM gemini_activities a JOIN messages m ON m.sid=a.sid AND m.line=1
+      WHERE a.prompt IS NOT NULL AND m.at IS NOT NULL
+      WINDOW w AS (PARTITION BY a.prompt,m.at/1000)
+    )
+    INSERT INTO web_dates(sid,line,hidden)
+    SELECT sid,1,1 FROM candidates WHERE answered=0 AND (priority>1 OR (answers=1 AND firstPrompt=lastPrompt));
+  `);
+}
+
+// Linking a browser preview to an export requires a complete, unique
+// question AND answer from the same service, even for Takeout activities.
 // Keep originals untouched so later imports can invalidate ambiguous pairs.
-export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
-  const migrate=needsPreviewIndex(db);
+export function webDateIndex(db:DatabaseSync,existing:(clients:WebClient[])=>Iterable<Session>){
+  const migrate=missingWebIndexes(db);
   db.exec('CREATE TABLE IF NOT EXISTS web_turns (sid TEXT,line INTEGER,pair TEXT,preview INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS web_pair ON web_turns(pair);'+
+    'CREATE TABLE IF NOT EXISTS gemini_activities (sid TEXT PRIMARY KEY,prompt TEXT,answered INTEGER);'+
     'CREATE TABLE IF NOT EXISTS web_preview_lines (sid TEXT,line INTEGER,token TEXT,day INTEGER,activity INTEGER,inheritedDay INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS preview_start ON web_preview_lines(token) WHERE line=1;'+
     'CREATE TABLE IF NOT EXISTS web_dates (sid TEXT,line INTEGER,at INTEGER,hidden INTEGER,activity INTEGER,PRIMARY KEY(sid,line));');
@@ -114,8 +136,18 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
     db.exec('ALTER TABLE web_dates ADD COLUMN activity INTEGER');
   const insert=db.prepare('INSERT OR IGNORE INTO web_turns VALUES(?,?,?,?)');
   const snapshot=db.prepare('INSERT OR IGNORE INTO web_preview_lines(sid,line,token,day,activity) VALUES(?,?,?,?,?)');
+  const activity=db.prepare('INSERT OR IGNORE INTO gemini_activities VALUES(?,?,?)');
+  const complementary=db.prepare('SELECT 1 FROM gemini_activities WHERE sid=? AND prompt IS NOT NULL AND answered<>?');
   function add(sid:string,harness:string,flags:readonly string[],messages:Message[]){
     const preview=Number(flags.includes('visible-only'));
+    if(harness==='gemini' && !preview && (flags.includes('single-turn') || flags.includes('prompt-only'))){
+      const [question,answer]=messages;
+      const valid=question?.role==='user' && !question.sidechain &&
+        (messages.length===1 && flags.includes('prompt-only') ||
+         messages.length===2 && flags.includes('single-turn') && answer.role==='assistant' &&
+         !answer.sidechain && answer.time===question.time);
+      activity.run(sid,valid?digest(question.text.trim().replace(/\r\n?/g,'\n')):null,Number(!!answer));
+    }
     if(preview)for(const [i,m] of messages.entries()){
       snapshot.run(sid,i+1,digest(harness,m.id,m.role,m.text),
         Number(typeof m.time==='string' && m.time.length===10),Number(m.timeBasis==='activity'));
@@ -129,11 +161,12 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
       insert.run(sid,i,digest(harness,question,answer),preview);
     }
   }
-  if(migrate)for(const session of existing())add(session.id,session.harness,session.gaps,session.messages);
+  if(migrate)for(const session of existing(migrate))add(session.id,session.harness,session.gaps,session.messages);
   function reconcile(){
     db.exec('DELETE FROM web_dates; UPDATE web_preview_lines SET inheritedDay=NULL WHERE inheritedDay=1');
     mergePreviews(db);
     mergeWindowedPreviews(db);
+    mergeTakeout(db);
     db.exec(`
       WITH visible AS (
         SELECT t.* FROM web_turns t WHERE NOT EXISTS (
@@ -162,17 +195,21 @@ export function webDateIndex(db:DatabaseSync,existing:()=>Iterable<Session>){
       UNION ALL SELECT ds,dl,asked,1,activity FROM matches UNION ALL SELECT ds,dl+1,answered,1,activity FROM matches;
     `);
   }
-  return {add,reconcile};
+  return {add,reconcile,complementsTakeout:(sid:string,answered:boolean)=>!!complementary.get(sid,Number(answered))};
 }
 
 // A previous release can still be in use on this machine and append new
 // snapshots. Backfill their hashes before the next web collection.
-export function needsPreviewIndex(db:DatabaseSync){
-  return !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_preview_lines'").get() ||
-    !!db.prepare(`SELECT 1 FROM sessions s WHERE s.harness IN (${webClients.map(()=>'?').join(',')})
+export function missingWebIndexes(db:DatabaseSync):WebClient[]|undefined{
+  if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_preview_lines'").get() ||
+    db.prepare(`SELECT 1 FROM sessions s WHERE s.harness IN (${webClients.map(()=>'?').join(',')})
       AND instr(s.gaps,'"visible-only"')>0 AND NOT EXISTS (
         SELECT 1 FROM web_preview_lines l WHERE l.sid=s.id AND l.line=1
-      ) LIMIT 1`).get(...webClients);
+      ) LIMIT 1`).get(...webClients))return webClients;
+  const indexed=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gemini_activities'").get();
+  if(db.prepare(`SELECT 1 FROM sessions s WHERE s.harness='gemini' AND instr(s.gaps,'"visible-only"')=0
+    AND (instr(s.gaps,'"prompt-only"')>0 OR instr(s.gaps,'"single-turn"')>0)
+    ${indexed?'AND NOT EXISTS (SELECT 1 FROM gemini_activities a WHERE a.sid=s.id)':''} LIMIT 1`).get())return ['gemini'];
 }
 
 // Source-specific and explicit-session reads still expose the originals.

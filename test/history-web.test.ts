@@ -142,6 +142,23 @@ test('ZIP selects just the requested service and streams numbered exports and da
   await expect(importHistory(json,false,home,'chatgpt')).rejects.toThrow('No matching');
   expect(await importHistory(json,false,home)).toMatchObject({imported:1,partial:1,messages:1});
 });
+test('Gemini Takeout counts the same activity once across separate HTML and JSON imports in either order',async()=>{
+  for(const suffix of ['Z','.000Z','.123Z']){
+    const json=JSON.stringify([{header:'Gemini Apps',title:'Prompted example',time:'2025-01-02T15:04:05'+suffix}]);
+    const entries:[string,string][]=[['MyActivity.html',html],['MyActivity.json',json]];
+    for(const order of [entries,[...entries].reverse()]){
+      const dir=join(home,suffix,order[0][0]);
+      for(const entry of order)expect(await importHistory(archive([entry]),false,dir,'gemini')).toMatchObject({conflicts:0});
+      const status=historyStatus(dir,undefined,2025);
+      expect(status.annual?.clients.gemini).toEqual({sessions:1,messages:2,user:1,assistant:1});
+      expect(status.web.gemini).toMatchObject({messages:2,promptOnly:0,singleTurn:1});
+      expect(searchHistory(['example'],{harness:'gemini',role:'user'},dir).items).toHaveLength(1);
+      expect(searchHistory(['reply'],{harness:'gemini',role:'assistant'},dir).items).toHaveLength(1);
+      for(const entry of order)expect(await importHistory(archive([entry]),false,dir)).toMatchObject({imported:0,duplicates:1});
+    }
+  }
+});
+
 test('unsafe or damaged ZIP members roll back the whole batch without exposing private names',async()=>{
   const data=JSON.stringify([thread('a','first')]);
   for(const issue of ['crc','encrypted','link','large'] as const){

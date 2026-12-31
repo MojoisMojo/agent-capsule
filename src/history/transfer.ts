@@ -11,7 +11,7 @@ import {readObservation} from '../observation-file.ts';
 import {canBrowse,collectHistory,exportDirectory,prepareSession,recoverInterruptedHistory,sourceCoverage,withHistory} from './collect.ts';
 import {harnessScope,selectedProfile} from './harness-scope.ts';
 import {webSnapshot} from './web-archive.ts';
-import {needsPreviewIndex,webDateIndex} from './web-dates.ts';
+import {missingWebIndexes,webDateIndex} from './web-dates.ts';
 import {indexName} from './index.ts';
 import type {DatabaseSync} from '../sqlite.ts';
 import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
@@ -24,7 +24,7 @@ import {browserChats,previewLimit} from './browser.ts';
 import {readWebFiles,type WebClient} from './web.ts';
 import {officeSource} from './office/local.ts';
 import {officeArchive} from './office/archive.ts';
-import {type WebHistoryClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,webClients,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isQoderProfile,isWebClient} from './clients.ts';
+import {type WebHistoryClient,acceptsTranscriptFile,acceptsWebFile,isWebHistoryClient,historyReaders,isOfficeClient,isProfileClient,officeName,isOfficeSelector,isQoderProfile,isWebClient} from './clients.ts';
 import {officeFile} from './office/file.ts';
 
 const suffix='.hcapsule';
@@ -155,8 +155,8 @@ export async function exportHistory(path:string|undefined,workspace:string,home=
 export async function upgradeBrowserHistory(home=capsuleHome()){
   if(!lstatSync(join(home,'history',indexName),{throwIfNoEntry:false}))return;
   await withHistory(home,async(_root,_folder,_started,index)=>{
-    if(!needsPreviewIndex(index.db))return;
-    webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db)).reconcile();
+    if(!missingWebIndexes(index.db))return;
+    webDateIndex(index.db,clients=>webSnapshot(home,clients,index.db)).reconcile();
     index.finish();
   });
 }
@@ -187,7 +187,13 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         const piBranch=result.harness==='pi' && result.linkedParent;
         let file=prepareSession(folder,source,result);
         const web=isWebClient(result.harness);
-        if(web)dates??=webDateIndex(index.db,()=>webSnapshot(home,webClients,index.db));
+        if(web)dates??=webDateIndex(index.db,clients=>webSnapshot(home,clients,index.db));
+        // When both formats spell the timestamp identically, their paths
+        // collide. Keep both originals so later activity can revise a match.
+        if(source==='import:gemini' && dates?.complementsTakeout(digest(file.entry.path),result.gaps.includes('single-turn'))){
+          result={...result,id:digest(result.id,'takeout-complement')};
+          file=prepareSession(folder,source,result);
+        }
         const existing=index.existing(file.entry);
         // The same alternate may belong to two kept versions. Deduplicate
         // within its owner, not against a different version's identical text.

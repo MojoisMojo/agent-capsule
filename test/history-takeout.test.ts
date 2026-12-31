@@ -2,7 +2,9 @@ import {afterEach,beforeEach,expect,test} from 'bun:test';
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {importHistory} from '../src/history/transfer.ts';
+import {DatabaseSync} from '../src/sqlite.ts';
+import {exportHistory,importHistory,upgradeBrowserHistory} from '../src/history/transfer.ts';
+import {historyStatus} from '../src/history/status.ts';
 import {searchHistory} from '../src/history/search.ts';
 
 let root:string,home:string,file:string;
@@ -21,6 +23,55 @@ function card(text:string,heading='Gemini Apps'){
 const wrap=(cards:string)=>'<html><head><title>My Activity History</title></head><body>'+cards+'</body></html>';
 const date='Jan 2, 2025, 3:04:05 PM UTC';
 const read=()=>importHistory(file,false,home);
+
+test('Takeout keeps repeated prompts at distinct instants and other prompts at the same instant',async()=>{
+  const json=join(root,'MyActivity.json');
+  const ask=(time:string,text='继续')=>({header:'Gemini Apps',title:'Prompted '+text,time:'2025-01-02T15:04:'+time+'Z'});
+  writeFileSync(json,JSON.stringify([ask('05'),ask('05.450'),ask('06'),ask('05','换个例子')]));
+  writeFileSync(file,wrap(card('提示词：继续<br>2025年1月2日 下午11:04:05 GMT+8<br>好的','Gemini 应用')));
+  for(const [first,second] of [[file,json],[json,file]]){
+    const dir=first===file?home:join(root,'json-first');
+    await importHistory(first,false,dir);
+    await importHistory(second,false,dir);
+    expect(historyStatus(dir,undefined,2025).annual?.clients.gemini).toEqual({sessions:4,messages:5,user:4,assistant:1});
+    expect(searchHistory(['继续'],{role:'user'},dir).items.map(m=>m.time)).toEqual([
+      '2025-01-02T15:04:06.000Z','2025-01-02T15:04:05.450Z','2025-01-02T15:04:05.000Z']);
+  }
+});
+
+test('Takeout repairs existing copies on upgrade and after offline transfer without deleting the originals',async()=>{
+  const json=join(root,'MyActivity.json');
+  writeFileSync(json,JSON.stringify([{header:'Gemini Apps',title:'Prompted continue',time:'2025-01-02T15:04:05Z'}]));
+  await importHistory(json,false,home);
+  const [original]=searchHistory([],{harness:'gemini'},home).items;
+  writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>answer')));
+  await read();
+  const db=new DatabaseSync(join(home,'history','index.sqlite'));
+  try{db.exec('DROP TABLE gemini_activities; DELETE FROM web_dates');}finally{db.close();}
+  const counts=(dir:string)=>historyStatus(dir,undefined,2025).annual?.clients.gemini;
+  expect(counts(home)?.user).toBe(2);
+  await upgradeBrowserHistory(home);
+  await upgradeBrowserHistory(home);
+  expect(searchHistory([],{session:original.id},home).items).toMatchObject([{text:'continue'}]);
+  const {file:archive}=await exportHistory('year.hcapsule',root,home,{HOME:root},false,'gemini');
+  const target=join(root,'destination');
+  await importHistory(archive,false,target);
+  for(const dir of [home,target])expect(counts(dir)).toEqual({sessions:1,messages:2,user:1,assistant:1});
+});
+
+test('a second spelling of a precise Takeout time does not undo a unique match or hide a changed reply',async()=>{
+  const json=join(root,'MyActivity.json');
+  writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>original reply')));
+  await read();
+  for(const time of ['2025-01-02T15:04:05.123Z','2025-01-02T16:04:05.123+01:00']){
+    writeFileSync(json,JSON.stringify([{header:'Gemini Apps',title:'Prompted continue',time}]));
+    await importHistory(json,false,home);
+  }
+  expect(historyStatus(home,undefined,2025).annual?.clients.gemini).toEqual({sessions:1,messages:2,user:1,assistant:1});
+  writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>edited reply')));
+  expect(await read()).toMatchObject({imported:0,conflicts:1});
+  expect(searchHistory(['edited reply'],{},home).items).toHaveLength(0);
+});
 
 test('Takeout activity keeps dated pairs separate, ignores unrelated product cards and drops active markup',async()=>{
   const long='字'.repeat(25000);
