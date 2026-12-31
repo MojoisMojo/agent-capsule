@@ -61,11 +61,13 @@ Use `bun scripts/pr-plan.ts origin/dev` with the PR base ref to preview the grou
 | History or browser | Quality and History, including Node 26 |
 | Migration | Quality and Migration, including two-way archive exchange |
 | Platform | Quality and Platform, including Windows sandbox rebuild |
+| Host setup and executable discovery | Quality, Core and Platform |
+| SQLite snapshots for indexed sessions | Quality, Migration, History and Platform |
 | CLI helpers | Quality and Core |
 | Skill instructions | Quality, Core and History |
 | Shared code, session format specifications, build tools or workflows | All groups |
 
-Code checks run the selected groups on Linux and the Windows matrix. When moving a file, map its destination before dropping the old entry. Once a directory covers the whole module, remove the individual entries.
+Code checks run the selected groups on Linux and the Windows matrix. Quality checks that changes to sources imported directly by a PR test select that test's group. Include callers through the CLI and other indirect dependencies in the path rules too. When moving a file, map its destination before dropping the old entry.
 
 The **PR Gate** summary lists each group and the platform jobs. Only checks excluded by the plan may be skipped. A failed, cancelled, skipped or missing required result fails the gate. Check the first failing step before investigating dependent jobs marked as skipped. Local `check:pr` covers one host. The hosted checks below also exercise packaging, sandbox provisioning and cross-OS transfers.
 

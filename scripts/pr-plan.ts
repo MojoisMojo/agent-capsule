@@ -21,16 +21,29 @@ const modules: {groups: Group[]; paths: string[]}[] = [
   ]},
   {groups: ['platform'], paths: [
     'src/platform/', 'src/native/', 'src/platform.ts', 'src/windows-rebuild.ts',
-    'src/host-command.ts', 'src/host-fs.ts', 'src/host-locations.ts', 'src/host-setup.ts',
-    'src/portable-paths.ts', 'src/sqlite-snapshot.ts',
+    'src/host-fs.ts',
   ]},
   {groups: ['core'], paths: [
     'src/cli/', 'src/cli-args.ts', 'src/cli-confirm.ts', 'src/cli-error.ts', 'src/cli-help.ts',
-    'src/cli-progress.ts', 'src/cli-recent.ts', 'src/cli-render.ts', 'src/cli-update.ts',
+    'src/cli-recent.ts', 'src/cli-render.ts', 'src/cli-update.ts',
     'src/cli-welcome.ts', 'src/cli-images.ts', 'src/cli-result.ts', 'src/cli-selection.ts',
-    'src/cli-sessions.ts', 'src/cli-ui.ts', 'src/cli-paths.ts',
+    'src/cli-sessions.ts', 'src/cli-ui.ts',
+    'src/convert-stream.ts', 'src/migration/conversion/stream.ts', 'src/desktop-restore.ts',
+  ]},
+  // Shared helpers have callers outside their own directory. Keep both
+  // layouts covered while the platform and migration modules move.
+  {groups: ['core', 'platform'], paths: [
+    'src/host-command.ts', 'src/platform/command.ts', 'src/host-locations.ts', 'src/host-setup.ts',
+  ]},
+  {groups: ['migration', 'history', 'platform'], paths: [
+    'src/sqlite-snapshot.ts', 'src/platform/sqlite-snapshot.ts',
+  ]},
+  {groups: ['core', 'migration', 'platform'], paths: ['src/portable-paths.ts']},
+  {groups: ['core', 'history', 'platform'], paths: [
+    'src/cli-paths.ts', 'src/history/windows.ts', 'src/platform/shell.ts',
   ]},
   {groups: ['core', 'history'], paths: [
+    'src/history/collect.ts', 'src/cli-progress.ts',
     'skills/', 'integrations/claude/skills/', 'integrations/antigravity/skills/',
     'src/skill-setup.ts', 'src/skill-recipe.ts',
   ]},

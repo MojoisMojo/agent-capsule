@@ -41,6 +41,29 @@ test('affected suites accumulate across source modules, tests and layout changes
   expect(plan(browser)).toEqual(['quality', 'history']);
 });
 
+test('platform helpers also select the suites that exercise them through the CLI', () => {
+  for (const file of ['host-setup', 'host-command', 'host-locations', 'platform/command']) {
+    expect(plan(['src/' + file + '.ts']), file).toEqual(['quality', 'core', 'platform']);
+  }
+  // Both indexed migration and History (also repeated on Node 26) read snapshots.
+  for (const file of ['sqlite-snapshot', 'platform/sqlite-snapshot']) {
+    expect(plan(['src/' + file + '.ts']), file).toEqual(['quality', 'migration', 'history', 'platform']);
+  }
+});
+
+test('changing a source directly imported by a PR test selects its group', async () => {
+  const scanner = new Bun.Transpiler({loader: 'ts'});
+  for (const [mode, tests] of Object.entries(posixGroups)) {
+    for (const name of tests) {
+      const source = await Bun.file(join(import.meta.dir, name + '.test.ts')).text();
+      for (const {path} of scanner.scanImports(source)) {
+        if (!path.startsWith('../src/')) continue;
+        expect(plan([path.slice(3)]), name + ' imports ' + path).toContain(mode.slice(2));
+      }
+    }
+  }
+});
+
 test('git diff includes the old name, deleted files and literal newlines, and rejects a stale PR base', () => {
   const cwd = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'pr-plan-'));
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
