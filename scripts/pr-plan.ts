@@ -9,7 +9,9 @@ const all = Object.keys(posixGroups).map(mode => mode.slice(2) as Group);
 // layout until they move. Matching rules accumulate, including on renames.
 const modules: {groups: Group[]; paths: string[]}[] = [
   {groups: ['history'], paths: [
-    'src/history/', 'integrations/browser/', 'src/browser-host.ts', 'src/browser-receiver.ts',
+    'src/history/', 'integrations/browser/', 'scripts/check-browser.mjs',
+    'src/harnesses/qoder/cli/history.ts', 'src/harnesses/qoder/desktop/history.ts',
+    'src/browser-host.ts', 'src/browser-receiver.ts',
     'src/recall-worker.ts', 'src/cli-recall.ts', 'src/cli-recall-progress.ts',
   ]},
   {groups: ['migration'], paths: [
@@ -47,6 +49,7 @@ const modules: {groups: Group[]; paths: string[]}[] = [
 
 function document(path: string) {
   return /^(?:README(?:\.en|\.zh-CN)?|INSTALL|CONTRIBUTING|SECURITY)\.md$/.test(path)
+    || /^integrations\/[a-z0-9-]+\/README(?:\.zh-CN)?\.md$/.test(path)
     || (path.startsWith('docs/') && path.endsWith('.md') && !path.startsWith('docs/session-formats/'));
 }
 

@@ -53,11 +53,11 @@ After building, run `bun run check:pr` for all five groups on your host, or run 
 
 The [test lists](scripts/test-suites.ts) are shared with CI. Linux runs the groups on Node 24 and repeats History with Node 26 for SQLite compatibility. The native macOS dispatch runs the native corpus instead of the Node 26 repeat. The DSH receipt test in History needs a prepared `CAPSULE_DSH_RUNTIME` and skips when it is absent.
 
-Use `bun scripts/pr-plan.ts origin/dev` with the PR base ref to preview the groups for committed changes. The [path rules](scripts/pr-plan.ts) cover directories and individual files that have yet to move. Test files inherit their group from the test lists. Renames count both paths. Unclassified changes, empty or unavailable diffs, pushes and manual runs select all groups. For a PR, CI runs the union of the affected groups.
+Use `bun scripts/pr-plan.ts origin/dev` with the PR base ref to preview the groups for committed changes. The [path rules](scripts/pr-plan.ts) cover directories and individual files that have yet to move. Test files inherit their group from the test lists. The sandboxed History group discovers `test/history-*.test.ts` automatically. Windows and unsandboxed unit tests use explicit lists. Renames count both paths. Unclassified changes, empty or unavailable diffs, pushes and manual runs select all groups. For a PR, CI runs the union of the affected groups.
 
 | Change | Checks |
 | --- | --- |
-| Root README, installation, contributing or security guide, ordinary Markdown under `docs/` | `check:docs` alone, with no build or Windows jobs |
+| Root and integration READMEs, installation, contributing or security guide, ordinary Markdown under `docs/` | `check:docs` alone, with no build or Windows jobs |
 | History or browser | Quality and History, including Node 26 |
 | Migration | Quality and Migration, including two-way archive exchange |
 | Platform | Quality and Platform, including Windows sandbox rebuild |

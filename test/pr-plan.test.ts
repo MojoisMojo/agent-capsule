@@ -9,7 +9,7 @@ import {posixGroups} from '../scripts/test-suites.ts';
 const full = ['quality', 'core', 'migration', 'history', 'platform'];
 
 test('documentation alone is lightweight, while contracts and shared changes run all groups', () => {
-  expect(plan(['README.zh-CN.md', 'docs/notes/进度.md', 'INSTALL.md'])).toEqual(['docs']);
+  expect(plan(['README.zh-CN.md', 'docs/notes/进度.md', 'INSTALL.md', 'integrations/dsh/README.md'])).toEqual(['docs']);
   for (const file of ['.github/workflows/ci.yml', 'scripts/pr-plan.ts', 'bun.lock', 'src/store.ts',
     'src/history-old/file.ts', 'new/file.md', 'docs/session-formats/pi.md', 'docs/script.ts']) {
     expect(plan(['README.md', file]), file).toEqual(full);
@@ -33,7 +33,12 @@ test('affected suites accumulate across source modules, tests and layout changes
     for (const name of tests) expect(plan(['test/' + name + '.test.ts']), name).toContain(group.slice(2));
   }
   expect(plan(['test/stat-cache.test.ts'])).toEqual(['quality', 'core', 'platform']);
-  expect(plan(['test/history-ssh.test.ts'])).toEqual(['quality', 'history']);
+  expect(posixGroups['--history']).toEqual(expect.arrayContaining([
+    'history-browser', 'history-browser-compat', 'history-safari', 'history-ssh',
+    'history-agentsview', 'history-takeout', 'browser-delivery', 'pi-roam-plugin',
+  ]));
+  const browser = ['test/history-ssh.test.ts', 'scripts/check-browser.mjs', 'integrations/browser/auto.js'];
+  expect(plan(browser)).toEqual(['quality', 'history']);
 });
 
 test('git diff includes the old name, deleted files and literal newlines, and rejects a stale PR base', () => {
