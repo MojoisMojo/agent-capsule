@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse} from 'yaml';
@@ -12,6 +12,71 @@ const steps: {id?: string; run?: string; uses?: string; if?: string; with?: Reco
 const groups = ['quality', 'core', 'migration', 'history', 'platform'];
 
 const selected = (group: string) => "contains(fromJSON(needs.plan.outputs.groups), '" + group + "')";
+
+test('the Linux sandbox probe only requests user namespaces on a restricted hosted runner', () => {
+  const probe = steps.find(step => step.id === 'sandbox')!;
+  expect(probe?.if).toBe("runner.os == 'Linux'");
+  expect(steps.indexOf(probe)).toBeLessThan(steps.findIndex(step => step.id === 'build'));
+  expect(probe.run).toContain('run test:sandbox --local-network');
+  const dir = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'probe-'));
+  const denial = 'bwrap: setting up uid map: Permission denied';
+  try {
+    function run(error = '', runner = 'github-hosted', restricted = '1', retry = '0') {
+      // Exercise the workflow script with synthetic diagnostics and no host changes.
+      return spawnSync('bash', ['-eo', 'pipefail', '-c', `
+        bun() { if [[ -n "$PROBE_ERROR" ]]; then echo "$PROBE_ERROR" >&2; return 1; fi; }
+        sysctl() { echo "$RESTRICTED"; }
+        sudo() { echo "sudo $*"; cat; }
+        aa-exec() { echo "retry $*"; return "$RETRY"; }
+        ${probe.run}
+      `], {cwd: dir, encoding: 'utf8', env: {
+        PATH: process.env.PATH, GITHUB_ENV: 'output', RUNNER_ENVIRONMENT: runner,
+        PROBE_ERROR: error, RESTRICTED: restricted, RETRY: retry,
+      }});
+    }
+    const ok = run();
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).not.toContain('sudo');
+    for (const failure of [run(denial, 'self-hosted'), run(denial, 'github-hosted', '0'), run('missing executable')]) {
+      expect(failure.status).toBe(1);
+      expect(failure.stdout).not.toContain('sudo');
+      expect(failure.stderr).toContain('::error::');
+    }
+    const output = join(dir, 'output');
+    expect(run(denial, 'github-hosted', '1', '1').status).toBe(1);
+    expect(existsSync(output)).toBe(false);
+    for (const error of [denial, 'bwrap: No permissions to create a new namespace',
+      'apply-seccomp: unshare(CLONE_NEWUSER): Operation not permitted']) {
+      const repaired = run(error);
+      expect(repaired.status, repaired.stderr).toBe(0);
+      expect(repaired.stdout).toContain('sudo apparmor_parser --add --skip-cache');
+      expect(repaired.stdout).toContain('retry -p capsule-ci-srt -- bun');
+      expect(readFileSync(output, 'utf8')).toBe('CAPSULE_CI_SRT_USERNS=1\n');
+      rmSync(output);
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test.if(process.platform === 'linux')('the profile launcher consumes its flag once and preserves the test exit code', () => {
+  const dir = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'launcher-'));
+  try {
+    writeFileSync(join(dir, 'aa-exec'), `#!${Bun.which('sh')}
+      echo "$CAPSULE_CI_SRT_USERNS:$*"
+      exit 23
+    `, {mode: 0o755});
+    const script = join(import.meta.dir, '../scripts/test.ts');
+    const child = spawnSync(process.execPath, ['--no-env-file', script, '--platform'], {
+      env: {PATH: dir + ':' + process.env.PATH, RUNNER_ENVIRONMENT: 'github-hosted', CAPSULE_CI_SRT_USERNS: '1'},
+      encoding: 'utf8', timeout: 3000,
+    });
+    expect(child.status, child.stderr).toBe(23);
+    expect(child.stdout.trim()).toBe(`:-p capsule-ci-srt -- ${process.execPath} --no-env-file ${script} --platform`);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
 
 test('the plan uses the PR base and can check docs before any install or build', () => {
   expect(plan.steps[0].with).toMatchObject({'fetch-depth': 2, 'persist-credentials': false});

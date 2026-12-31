@@ -75,6 +75,37 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends bubblewrap socat ripgrep
           fi
+      - name: Verify Linux test sandbox startup
+        id: sandbox
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          probe=(bun --no-env-file run test:sandbox --local-network -- bun --version)
+          if result=$("${probe[@]}" 2>&1); then
+            echo "Sandbox started with the runner defaults."
+            exit 0
+          fi
+          printf '%s\n' "$result" >&2
+          denied='(bwrap: (setting up uid map|Creating new namespace failed)|apply-seccomp: .*(NEWUSER|userns|uid_map)).*(Permission denied|Operation not permitted)'
+          denied+='|bwrap: No permissions to create a new namespace'
+          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]] || ! grep -Eq "$denied" <<< "$result" ||
+             [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" != 1 ]]; then
+            echo '::error::Linux test sandbox failed to start. Check the SRT diagnostic above.' >&2
+            exit 1
+          fi
+          # Ubuntu can deny user namespaces to both bubblewrap and SRT's seccomp helper.
+          # No executable attachment or on-disk policy. Only the test runner opts in.
+          sudo apparmor_parser --add --skip-cache <<'PROFILE'
+          abi <abi/4.0>,
+          profile capsule-ci-srt flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          if ! aa-exec -p capsule-ci-srt -- "${probe[@]}"; then
+            echo '::error::The test sandbox still failed to start with user namespaces enabled.' >&2
+            exit 1
+          fi
+          echo 'CAPSULE_CI_SRT_USERNS=1' >> "$GITHUB_ENV"
       - name: Prepare the macOS test sandbox
         if: runner.os == 'macOS'
         run: command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep

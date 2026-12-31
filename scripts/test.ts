@@ -32,6 +32,15 @@ if (mode === '--unit' || windows) {
 
 const group = Object.hasOwn(posixGroups, mode) ? posixGroups[mode as keyof typeof posixGroups] : undefined;
 if (!group && !['--all', '--corpus', '--corpus-portable'].includes(mode)) throw new Error('Unknown test suite: ' + mode);
+// The hosted Linux probe enables this profile only after a user namespace denial.
+if (group && process.platform === 'linux' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+    && process.env.CAPSULE_CI_SRT_USERNS === '1') {
+  // Bun 1.4.5 otherwise inherits its startup environment and re-enters this branch.
+  const {CAPSULE_CI_SRT_USERNS, ...env} = process.env;
+  const child = Bun.spawnSync(['aa-exec', '-p', 'capsule-ci-srt', '--', process.execPath,
+    '--no-env-file', import.meta.path, mode], {cwd: root, env, stdio: ['inherit', 'inherit', 'inherit']});
+  process.exit(child.success ? 0 : child.exitCode || 1);
+}
 const {runSandboxed,sandboxToolPath}=await import('../src/sandbox.ts');
 // These trusted coordinators establish a separate sandbox for each program.
 // macOS prevents establishing a new Seatbelt policy inside an existing one.
