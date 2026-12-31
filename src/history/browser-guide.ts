@@ -16,8 +16,8 @@ function zipGuide(zh:boolean){
     deepseek:deepseekExportSteps(zh),
     chatgpt:t('Open Settings → Data Controls → Export Data. Confirm, then use the download link in your email.',
       '进入「设置」→「数据控制」→「导出数据」。确认后，从邮件里的链接下载 ZIP。'),
-    gemini:t('In Google Takeout, deselect all, then select My Activity → Gemini Apps. Create an export and download the ZIP. It may contain only your prompts.',
-      '在 Google Takeout 取消全选，再选「我的活动」→「Gemini 应用」。创建导出并下载 ZIP。部分记录可能只有提问。'),
+    gemini:t('In Google Takeout, click Deselect all, check My Activity and click All activity data included. In the dialog, click Deselect all again, select only Gemini Apps and click OK. Choose HTML if available. Capsule imports only prompts from JSON. Click Next step, create the export and download the ZIP.',
+      '在 Google Takeout 点「取消全选」，勾选「我的活动记录」，点「已包含所有活动数据」。在弹窗中再次取消全选，只勾选「Gemini 应用」并确定。活动格式优先选 HTML，JSON 只能导入提问。点「下一步」，创建导出并下载 ZIP。'),
   };
   return `<aside id="exports" aria-labelledby="zipTitle">
 <h2 id="zipTitle">${t('Import an official ZIP','导入官方 ZIP')}</h2>
