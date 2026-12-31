@@ -1,0 +1,70 @@
+import {expect, test} from 'bun:test';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {plan, planFromGit} from '../scripts/pr-plan.ts';
+import {posixGroups} from '../scripts/test-suites.ts';
+
+const full = ['quality', 'core', 'migration', 'history', 'platform'];
+
+test('documentation alone is lightweight, while contracts and shared changes run all groups', () => {
+  expect(plan(['README.zh-CN.md', 'docs/notes/进度.md', 'INSTALL.md'])).toEqual(['docs']);
+  for (const file of ['.github/workflows/ci.yml', 'scripts/pr-plan.ts', 'bun.lock', 'src/store.ts',
+    'src/history-old/file.ts', 'new/file.md', 'docs/session-formats/pi.md', 'docs/script.ts']) {
+    expect(plan(['README.md', file]), file).toEqual(full);
+  }
+  expect(plan([])).toEqual(full);
+});
+
+test('affected suites accumulate across source modules, tests and layout changes', () => {
+  expect(plan(['src/history/read.ts', 'README.md'])).toEqual(['quality', 'history']);
+  expect(plan(['src/cli-ui.ts', 'src/cli/ui.ts'])).toEqual(['quality', 'core']);
+  expect(plan(['src/migration/restore/source.ts', 'src/restore-source.ts'])).toEqual(['quality', 'migration']);
+  expect(plan(['src/host-fs.ts', 'src/platform/fs.ts'])).toEqual(['quality', 'platform']);
+  expect(plan(['src/migration/paths.ts', 'integrations/browser/auto.js', 'src/history/web.ts']))
+    .toEqual(['quality', 'migration', 'history']);
+  expect(plan(['skills/codex/SKILL.md'])).toEqual(['quality', 'core', 'history']);
+  for (const name of ['remotes', 'static-hub', 'image-transfer', 'binary-frames']) {
+    expect(plan(['src/' + name + '.ts', 'src/transport/' + name + '.ts']))
+      .toEqual(['quality', 'core', 'migration', 'history']);
+  }
+  for (const [group, tests] of Object.entries(posixGroups)) {
+    for (const name of tests) expect(plan(['test/' + name + '.test.ts']), name).toContain(group.slice(2));
+  }
+  expect(plan(['test/stat-cache.test.ts'])).toEqual(['quality', 'core', 'platform']);
+  expect(plan(['test/history-ssh.test.ts'])).toEqual(['quality', 'history']);
+});
+
+test('git diff includes the old name, deleted files and literal newlines, and rejects a stale PR base', () => {
+  const cwd = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'pr-plan-'));
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
+    ...args], {cwd, encoding: 'utf8'}).trim();
+  try {
+    git('init', '-q');
+    writeFileSync(join(cwd, 'README.md'), 'readme');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+    writeFileSync(join(cwd, 'README.md'), 'new');
+    git('commit', '-qam', 'docs');
+    expect(planFromGit(base, cwd, true)).toEqual(['docs']);
+    expect(planFromGit('does-not-exist', cwd)).toEqual(full);
+    mkdirSync(join(cwd, 'src'));
+    writeFileSync(join(cwd, 'src/restore-source.ts'), 'move');
+    writeFileSync(join(cwd, 'src/cli-help.ts'), 'delete');
+    git('add', '.');
+    git('commit', '-qm', 'before rename');
+    const before = git('rev-parse', 'HEAD');
+    git('rm', '-q', 'src/cli-help.ts');
+    mkdirSync(join(cwd, 'docs'));
+    renameSync(join(cwd, 'src/restore-source.ts'), join(cwd, 'docs', process.platform === 'win32' ? 'new name.md' : 'new\nname.md'));
+    git('add', '.');
+    git('commit', '-qm', 'move and remove');
+    expect(planFromGit(before, cwd, true)).toEqual(['quality', 'core', 'migration']);
+    expect(planFromGit('HEAD~1', cwd)).toEqual(['quality', 'core', 'migration']);
+    expect(planFromGit(base, cwd, true)).toEqual(full);
+  } finally {
+    rmSync(cwd, {recursive: true, force: true});
+  }
+});

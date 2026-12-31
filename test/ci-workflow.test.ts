@@ -58,7 +58,7 @@ test('PR Gate runs after every job with no checkout or token permissions', () =>
 function runGate(overrides: Record<string, unknown> = {}, results: Record<string, unknown> = {}) {
   const outputs = {...Object.fromEntries([...groups, 'extra'].map(key => [key, 'success'])), ...results};
   const jobs = {
-    check: {result: 'success', outputs}, windows: {result: 'success'},
+    plan: {result: 'success'}, check: {result: 'success', outputs}, windows: {result: 'success'},
     'windows-rebuild': {result: 'success'}, exchange: {result: 'success'}, ...overrides,
   };
   const cwd = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'gate-'));
