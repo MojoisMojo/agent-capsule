@@ -1,5 +1,8 @@
 import {previousTurnNote,unansweredNote} from './migration/capture/boundary.ts';
 import {desktopMessages,humanInput,humanPreview,submittedText} from './desktop-text.ts';
+import {codexExitIndex,codexResult,codexShellName} from './migration/tools/result.ts';
+import {omittedShellBody,processReceipt,receiptStatus} from './process-status.ts';
+import {DatabaseSync} from './sqlite.ts';
 import {codexBuiltinName,codexBuiltinNames} from './harnesses/codex/builtins.ts';
 import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexBuffers} from './codex-io.ts';
@@ -295,7 +298,7 @@ function nativeResponse(p:RecordValue):boolean {
 // a regular function named tool_search, which expects function_call_output.
 export type CodexPending=Map<string,string|{search:string}>;
 
-export function projectCodexItem(p:RecordValue,pending:CodexPending,emit:(value:RecordValue)=>void,covered=false) {
+export function projectCodexItem(p:RecordValue,pending:CodexPending,emit:(value:RecordValue)=>void,covered=false,row?:RecordValue) {
   const time=0;
   if(nativeResponse(p)&&p.type!=='local_shell_call'){
     if(!covered && typeof p.call_id==='string'){
@@ -373,8 +376,24 @@ export function projectCodexItem(p:RecordValue,pending:CodexPending,emit:(value:
     if(!covered)pending.delete(id);
     const result=p.output;
     const content=typeof result==='string'?[{type:'text',text:result}]:Array.isArray(result)?result.map(block=>record(block)&&['input_text','output_text'].includes(String(block.type))?{type:'text',text:field(block,'text')}:block):reject('CODEX_INVALID_OUTPUT',id);
-    const isError=typeof result==='string'&&(/(?:Process exited with code |^Exit code: )(?!0\b)-?\d+/m.test(result)||/^apply_patch verification failed/.test(result));
-    emit({role:'toolResult',toolName:typeof name==='string'?name:'',toolCallId:id,content,isError,timestamp:time});
+    // Shell status is resolved after grouping, when late process events and
+    // tool provenance are available. Stdout may contain arbitrary examples.
+    // A calls-only export can retain an error bit but no exit code. Accept
+    // this annotation only on the omitted result of the associated shell call.
+    const imported=!!codexShellName(name)&&p.type==='function_call_output'&&row?.agentGoImport===1;
+    const receipt=imported?row.capsuleProcessStatus:undefined;
+    const omittedError=imported?row.capsuleOmittedError:undefined;
+    const omitted=receipt===undefined&&
+      record(omittedError)&&omittedError.version===1&&omittedError.callId===id&&Object.keys(omittedError).length===2&&
+      omittedShellBody(result);
+    // Keep annotations provisional until the actual call and its dialect
+    // have been checked. Never overwrite the fields of a custom tool.
+    const processStatus=receiptStatus(receipt,id);
+    const toolError=omitted||!!processStatus&&record(receipt)&&receipt.toolError===true;
+    const isError=name==='apply_patch'&&typeof result==='string'&&
+      /^(?:apply_patch verification failed|Exit code: (?!0\b)-?\d+)/.test(result);
+    emit({role:'toolResult',toolName:typeof name==='string'?name:'',toolCallId:id,content,isError,timestamp:time,
+      ...(processStatus||toolError?{capsuleHistory:{...(processStatus?{processStatus}:{}),toolError}}:{})});
   } else reject('CODEX_UNSUPPORTED_RESPONSE_ITEM',String(p.type));
 }
 
@@ -633,7 +652,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const pending:CodexPending=new Map();
   const extensions:{nativeExtensions?:NativeExtension[]}={};
   const notes:string[]=[];
-  let previousTurn=false,aborted=false,question=lineage?.question;
+  let previousTurn=false,aborted=false,question=lineage?.question,hasExitEvents=false;
   let ordinal:number|undefined,metadata:RecordValue|undefined;
   const peripheral=new PeripheralEventLog();
   let sourceVersion:string=CODEX_VERSION;
@@ -672,7 +691,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
           recordExtension(extensions,'ignorable-event');
           if(!['additional_tools','configuration_update','compaction'].includes(String(p.type)))peripheral.record(String(p.type));
         }
-        projectCodexItem(p,pending,covered?()=>{}:emitResponse,covered);
+        projectCodexItem(p,pending,covered?()=>{}:emitResponse,covered,row);
       }
       else if(row.type==='compacted') {
         if(covered)continue;
@@ -682,6 +701,7 @@ export function captureCodexSpool(session: string, directory: string, originalSe
           if(!notes.includes(note))notes.push(note);
         }
         closeSync(messages);messages=openSync(ungroupedPath,'w',0o600);pending.clear();
+        hasExitEvents=false;
         for(const item of replacement)projectCodexItem(item,pending,emit);
         if(record(p.resume_metadata)){
           const settings=p.resume_metadata.previous_turn_settings;
@@ -692,6 +712,9 @@ export function captureCodexSpool(session: string, directory: string, originalSe
         }
       } else if(row.type==='event_msg') {
         const kind=field(p,'type');
+        // Even a lone malformed completion must suppress stale success
+        // receipts and fallback frames. Match the index admission rule.
+        if(kind==='exec_command_end'&&!covered&&typeof p.call_id==='string')hasExitEvents=true;
         checkpoint?.event(p,row.timestamp,pending);
         if(metricEvent(p)||rawResponseCompleted(p))recordExtension(extensions,'telemetry-event');
         else if(!observedEvents.has(kind)){recordExtension(extensions,'ignorable-event');peripheral.record(kind);}
@@ -733,14 +756,45 @@ export function captureCodexSpool(session: string, directory: string, originalSe
   const spool:CaptureSpool={version:1,harness:'codex',harnessVersion:sourceVersion,...extensions,directory,nativePath,messagesPath,headerPath,modelPath,notes,sourceStamp,
     memory:{payload:'bounded-records',recordLimitBytes:MAX_SESSION_RECORD_BYTES,index:'disk-backed',metadata:'surface positions, validator coordinates and v1 object identifiers'}};
   const output=openMessageOutput(spool);
+  let db:DatabaseSync|undefined;
   try {
+    // Read the validated, selected snapshot, never the live (possibly growing)
+    // source. Logs without typed process events need no additional scan.
+    if(hasExitEvents){
+      db=new DatabaseSync('');
+      db.exec('BEGIN');
+    }
+    const exit=db?codexExitIndex(db,rowsFromFile(nativePath),true):undefined;
+    db?.exec('COMMIT');
+    const calls=new Map<string,RecordValue[]>();
+    const dialect=header.agentGoToolDialect as RecordValue|undefined;
     for(const row of groupCodexCalls(rowsFromFile(ungroupedPath))){
+      if(row.role==='assistant'){
+        // A completed ID can be reused while a parallel sibling is still
+        // pending. The grouped results retain their original order.
+        const content=row.content as RecordValue[];
+        for(let i=content.length-1;i>=0;i--){
+          const part=content[i];
+          if(part.type!=='toolCall')continue;
+          const id=String(part.id),stack=calls.get(id);
+          if(stack)stack.push(part);else calls.set(id,[part]);
+        }
+      }
+      if(row.role==='toolResult'){
+        const id=String(row.toolCallId),stack=calls.get(id),call=stack?.pop();
+        if(!call)reject('CODEX_UNPAIRED_OUTPUT',id);
+        if(!stack?.length)calls.delete(id);
+        output.emit(codexResult(call,row,dialect,exit?.(id)));
+        continue;
+      }
       if(row.role==='user' && row.capsuleCompactionContext===true){
         const {capsuleCompactionContext,...message}=row;
         output.emit(message,{capsuleCompactionContext:true});
       }else output.emit(row);
     }
-  }finally{output.close();}
+  }finally{
+    try{db?.close();}finally{output.close();}
+  }
   unlinkSync(ungroupedPath);
   return spool;
 }
@@ -789,7 +843,7 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
     }else if(active&&row.type==='response_item'){
       if(item.type==='agent_message'||item.type==='reasoning'||item.type==='message'&&item.role!=='assistant')continue;
       const emitted:RecordValue[]=[];
-      projectCodexItem(item,pending,message=>emitted.push(message));
+      projectCodexItem(item,pending,message=>emitted.push(message),false,row);
       if(emitted.length){yield* flushUser();yield* emitted;}
     }
   }
@@ -831,7 +885,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
   yield row('session_meta',{id:codexId(sessionId),timestamp:desktopTime??codexTimestamp,cwd,originator:desktopTime?'agent-capsule':'codex_exec',cli_version:CODEX_VERSION,source:desktopTime?'cli':'exec'});
   let turn:string|undefined,ordinal=0;
   let importedContextDisplayed=false;
-  const pending=new Map<string,string>();
+  const pending=new Map<string,{kind:string;name:string}>();
   for(const message of messages) {
     const role=String(message.role);
     const content:Json=typeof message.content==='string'?[{type:'text',text:message.content}]:message.content;
@@ -847,13 +901,23 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
       yield row('event_msg',{type:'task_started',turn_id:turn});
     }
     if(role==='toolResult') {
-      const id=field(message,'toolCallId'), kind=pending.get(id);
-      if(!kind)reject('CODEX_UNPAIRED_OUTPUT',id);
+      const id=field(message,'toolCallId'), call=pending.get(id);
+      if(!call)reject('CODEX_UNPAIRED_OUTPUT',id);
+      const {kind,name}=call;
       pending.delete(id);
       const output=images.length?content.map(block=>record(block)&&block.type==='image'?imageInput(block):
         {type:'input_text',text:record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)}):
         content.map(block=>record(block)&&block.type==='text'?String(block.text):JSON.stringify(block)).join('\n');
-      yield row('response_item',{type:kind+'_output',call_id:id,output});continue;
+      let annotation:RecordValue={};
+      const shell=codexShellName(name);
+      if(kind==='function_call'&&shell&&shell===codexShellName(message.toolName)){
+        annotation=processReceipt(message,true);
+        if(message.isError===true&&omittedShellBody(output)&&
+          (!annotation.capsuleProcessStatus||record(annotation.capsuleProcessStatus)&&annotation.capsuleProcessStatus.state==='unknown'))
+          annotation={capsuleOmittedError:{version:1,callId:id}};
+        if(Object.keys(annotation).length)annotation.agentGoImport=1;
+      }
+      yield {...row('response_item',{type:kind+'_output',call_id:id,output}),...annotation};continue;
     }
     let texts:Json[]=[];
     function* flush(){if(texts.length){
@@ -874,7 +938,7 @@ export function* codexFromView(messages:Iterable<RecordValue>,cwd:string,session
         yield* flush();
         const name=field(block,'name'),id=field(block,'id'),args=block.arguments;
         const kind=name==='apply_patch'?'custom_tool_call':'function_call';
-        pending.set(id,kind);
+        pending.set(id,{kind,name});
         yield row('response_item',{type:kind,name,call_id:id,...(kind==='custom_tool_call'&&record(args)?{input:field(args,'input')}:{arguments:JSON.stringify(args)})});
       } else if(block.type==='thinking') {
         yield* flush();

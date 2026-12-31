@@ -33,7 +33,8 @@ test('Desktop shell and opaque plugin activity survive as matched native blocks'
   for(const target of ['dsh','pi','claude'] as const){
     for(const name of ['exec','js','js_repl']){
       const changes:string[]=[];
-      const rows=[...rewriteToolMessages([wrap(code,name),output(raw),message('Done.')],'codex',target,'/target',changes,{sourceCwd:'/source',pathMappings:[['/source','/target']]})];
+      const rows=[...rewriteToolMessages([wrap(code,name),output(raw),message('Done.')],'codex',target,'/target',changes,
+        {sourceCwd:'/source',pathMappings:[['/source','/target']],availableTargetTools:target==='dsh'?['bash']:undefined})];
       const [block]=rows[0].content as RecordValue[];
       expect(block.type).toBe('toolCall');expect(block.name).toBe(target==='claude'?'Bash':'bash');
       expect(JSON.stringify(block.arguments)).toContain('printf hello');
@@ -53,9 +54,58 @@ test('Desktop shell and opaque plugin activity survive as matched native blocks'
   }
 });
 
+test('code-mode chunks keep a unique exit code regardless of output ordering',()=>{
+  const plain=JSON.stringify({chunk_id:'x',output:'tail',exit_code:null});
+  const status=(chunks:string[])=>codexShellResults([{type:'text',text:chunks.join('\n')}],1,false)[0].details?.processStatus;
+  for(const chunks of [[plain,frame('failed',3)],[frame('failed',3),plain]])
+    expect(status(chunks)).toEqual({state:'exited',source:'codex-desktop',exitCode:3});
+  expect(status([frame('first',0),frame('second',3)])).toEqual({state:'unknown',source:'codex-desktop'});
+  expect(status([plain])).toEqual({state:'unknown',source:'codex-desktop'});
+});
+
+test('Desktop text block boundaries do not erase a split frame or transport header',()=>{
+  const raw='Script completed\nOutput:\n'+frame('body',7);
+  for(const split of [6,raw.indexOf('chunk_id')+2,raw.indexOf('body')+1]){
+    const content=[raw.slice(0,split),raw.slice(split)].map(text=>({type:'text',text}));
+    expect(codexShellResults(content,1,false)[0]).toMatchObject({
+      text:'body',error:true,details:{processStatus:{state:'exited',exitCode:7}}});
+  }
+  const blocks=[frame('a',0),frame('b',9)].map(text=>({type:'text',text}));
+  expect(codexShellResults(blocks,2,false).map(r=>r.error)).toEqual([false,true]);
+});
+
+test('Desktop scripts that print only stdout cannot establish a process exit from that text',()=>{
+  for(const code of ['text((await '+one+').output)','const r=await '+one+'; text(r.output)',
+    'const out=(await '+one+').output; text(out)']){
+    const printed=frame('ordinary stdout',0);
+    const [,result]=rewriteToolMessages([wrap(code),output(printed)],'codex','pi','/work',[],{});
+    expect(result).toMatchObject({content:[{type:'text',text:printed}],details:{processStatus:{state:'unknown'}}});
+  }
+});
+
+test('JS REPL distinguishes a full shell frame from identical JSON in stdout',()=>{
+  const raw=JSON.stringify({chunk_id:'example',exit_code:7,output:'verified-path'});
+  for(const stdout of [true,false]){
+    const code='const shell = await '+two+'; nodeRepl.write(shell'+(stdout?'.output':'')+');';
+    const [,result]=rewriteToolMessages([wrap(code,'js_repl'),output(raw)],'codex','pi','/work',[],{});
+    expect(result).toMatchObject({
+      content:[{type:'text',text:stdout?raw:'verified-path'}],isError:!stdout,
+      details:{processStatus:stdout?{state:'unknown'}:{state:'exited',exitCode:7}},
+    });
+  }
+});
+
+test('a PowerShell-only DSH keeps the Desktop invocation and does not invent a Bash result',()=>{
+  const script='text(await '+one+');',raw=frame('only data',3);
+  const rows=[...rewriteToolMessages([wrap(script),output(raw)],'codex','dsh','/work',[],{availableTargetTools:['pwsh']})];
+  expect(rows[0].content).toEqual([{type:'toolCall',id:'trace',name:'exec',arguments:{input:script}}]);
+  expect(rows[1]).toMatchObject({role:'toolResult',toolName:'exec',toolCallId:'trace',content:[{type:'text',text:raw}]});
+  expect(rows[1].details).toBeUndefined();
+});
+
 test('compound calls have distinct paired results and ambiguous output stays archived',()=>{
   const code='text(await Promise.all(['+one+','+two+']));';
-  const events=[...rewriteToolMessages([wrap(code),output('['+frame('first')+','+frame('second',3)+']')],'codex','dsh','/work',[],{})];
+  const events=[...rewriteToolMessages([wrap(code),output('['+frame('first')+','+frame('second',3)+']')],'codex','dsh','/work',[],{availableTargetTools:['bash']})];
   const [a,b]=events[0].content as RecordValue[];
   expect(a.id).not.toBe(b.id);
   expect(events[1]).toMatchObject({toolCallId:a.id,isError:false,content:[{type:'text',text:'first'}]});

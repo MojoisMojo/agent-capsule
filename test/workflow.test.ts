@@ -9,6 +9,8 @@ import {load,saveCaptureRecords} from '../src/image.ts';
 import {Store} from '../src/store.ts';
 import {operations} from '../src/native-operations.ts';
 import {rowsFromFile} from '../src/session-io.ts';
+import {projectChat} from '../src/save-chat.ts';
+import {nativeBytes} from '../src/native-objects.ts';
 import type {Json,RecordValue} from '../src/types.ts';
 
 const paths:string[]=[];
@@ -286,7 +288,42 @@ test('folded Codex shell reads the fixed header before stdout and typed exec eve
   for(const result of results)expect(result.payload.output).not.toContain(noise);
   expect(results[0].payload.output).toContain('"exitCode":0');expect(results[1].payload.output).toContain('"exitCode":17');
   expect(results[2].payload.output).toContain('"state":"unknown"');
-  expect(JSON.stringify(durable)).toContain(restored.workspace);
+  for(const row of durable.filter(r=>r.payload.type==='function_call'))
+    expect(JSON.parse(row.payload.arguments).workdir).toBe(restored.workspace);
+});
+
+test('selected Codex calls keep only the failure bit and text shares omit every process annotation',()=>{
+  const f=fixture();
+  const record=(type:string,payload:RecordValue)=>({timestamp:'2000-01-01T00:00:00Z',type,payload});
+  const native=[
+    record('session_meta',{timestamp:'2000-01-01T00:00:00Z',id:'65c4a986-f76f-48da-92f2-c951ce1e9751',cwd:f.workspace,originator:'codex_exec',cli_version:'0.135.0'}),
+    record('event_msg',{type:'user_message',message:'Check it.'}),
+    record('response_item',{type:'function_call',name:'exec_command',call_id:'check',arguments:'{"cmd":"check"}'}),
+    record('response_item',{type:'function_call_output',call_id:'check',output:'PRIVATE-BODY'}),
+    record('event_msg',{type:'exec_command_end',call_id:'check',exit_code:73}),
+    record('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),
+    record('event_msg',{type:'task_complete'}),
+  ];
+  const source=saveCaptureRecords(f.store,{harness:'codex',harnessVersion:'0.135.0',native,messages:[],model:{},header:{},notes:[]},f.options).image;
+  for(const chat of ['full','calls','text'] as const){
+    const image=projectChat(f.store,source,f.store.image(source),{chat,turns:'1',paths:'remap',skills:'none'});
+    const view=image.view.messages.map(id=>f.store.json<RecordValue>(id));
+    const body=Buffer.concat([...nativeBytes(f.store,image)]).toString();
+    const result=view.find(row=>row.role==='toolResult');
+    if(chat==='full'){
+      expect(result).toMatchObject({isError:true,details:{processStatus:{state:'exited',exitCode:73}}});
+      expect(body).toContain('PRIVATE-BODY');
+      continue;
+    }
+    expect(body+JSON.stringify(view)).not.toMatch(/PRIVATE-BODY|exitCode|exit_code|processStatus|capsuleProcessStatus/);
+    if(chat==='calls'){
+      expect(result).toMatchObject({isError:true,content:[{type:'text',text:'[omitted]'}]});
+      expect(body).toContain('"capsuleOmittedError":{"version":1,"callId":"check"}');
+    }else{
+      expect(result).toBeUndefined();
+      expect(body).not.toMatch(/capsuleOmittedError|function_call/);
+    }
+  }
 });
 
 test('stdout examples, non-shell collisions and background handles do not create exit codes',async()=>{

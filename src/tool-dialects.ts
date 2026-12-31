@@ -1,7 +1,8 @@
 import {t3Provider} from './harnesses/t3code/target.ts';
 import {harnessDialects} from './harnesses/tool-catalog.ts';
 import {requireReceiver} from './harnesses/catalog.ts';
-import {codexShellScript} from './harnesses/codex/shell-trace.ts';
+import {codexShellTrace} from './harnesses/codex/shell-trace.ts';
+import {omittedShellBody} from './process-status.ts';
 import {relocateBuiltinPaths,type ToolPathBindings} from './migration/tools/paths.ts';
 import {CODEX_PATCH_PROGRAM,parseCodexPatch} from './harnesses/codex/patch.ts';
 import {isAbsolute, resolve} from 'node:path';
@@ -248,9 +249,9 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
   }
   if(source==='codex' && ['exec','js','js_repl'].includes(name)){
     const archive=()=>unavailable(mapping,'Desktop script retained as a completed source-host operation.');
-    const commands=codexShellScript(args.input??args.code);
-    if(!commands)return archive();
-    for(const command of commands){
+    const trace=codexShellTrace(args.input??args.code);
+    if(!trace)return archive();
+    for(const command of trace.calls){
       const paths=relocateBuiltinPaths(source,'exec_command',command,options.cwd??'.',options);
       if(paths.unavailable)return archive();
       // An opaque JS bridge may legally call a newer exec_command schema. Its
@@ -262,7 +263,7 @@ export function translateBuiltinCall(source: Harness, target: Harness, name: str
       mapping.calls.push(...inner.calls);
       mapping.audit.push(...paths.audit,...inner.audit);
     }
-    mapping.result.kind='codex-desktop-shell';
+    mapping.result.kind=trace.stdoutOnly?'codex-desktop-stdout':'codex-desktop-shell';
     mapping.audit.push('Projected literal Desktop shell calls in recorded output order.');
     return mapping;
   }
@@ -637,6 +638,9 @@ export function translateBuiltinResult(mapping: BuiltinCallMapping, content: Jso
       }
       return textBlock(`[Imported ${mapping.source} foreground shell result]\n${text}`);
     }
+    // Keep the first failure label visible to clients that omit error
+    // flags, without adding another copy on every calls-only handoff.
+    if(isError&&text!=='[omitted]'&&omittedShellBody(text))return block;
     if(isError)return textBlock(`[Imported ${mapping.source} ${mapping.sourceName} failure]\n${text}`);
     if(mapping.result.kind==='claude-read'){
       if(mapping.source==='claude'){

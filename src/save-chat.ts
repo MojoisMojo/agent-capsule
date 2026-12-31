@@ -5,7 +5,8 @@ import {codexLineageDescriptor} from './codex-lineage.ts';
 import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './harnesses/claude/import.ts';
-import {codexExitIndex,foldResult,resultOutputBytes} from './migration/tools/result.ts';
+import {codexExitIndex,codexResult,codexShellName,foldResult,resultOutputBytes} from './migration/tools/result.ts';
+import {recordedProcess} from './process-status.ts';
 import {dshAuthoredView} from './harnesses/dsh/authored-view.ts';
 import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
@@ -113,7 +114,7 @@ function* claudeTeaching(rows:Iterable<RecordValue>,db:DatabaseSync,selectedLeaf
     const message=row.message;
     const content=Array.isArray(message.content)?message.content.filter((b:RecordValue)=>!['thinking','redacted_thinking'].includes(String(b.type))):message.content;
     const projected:RecordValue[]=[];
-    projectClaudeMessage({...message,content},pending,m=>projected.push(m));
+    projectClaudeMessage({...message,content},pending,m=>projected.push(m),row.agentGoImport===1?row.capsuleProcessStatus:undefined);
     yield* projected;
   }
   if(pending.size)throw new Error('Incomplete Claude teaching tool history');
@@ -243,7 +244,12 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const env=sourceHeader.agentGoEnvironment;
   if(options.content?.paths==='keep'&&env&&typeof env==='object'&&!Array.isArray(env))
     header.agentGoEnvironment=fields(env,['version','home','workspaceAlias']);
-  const nativeExit=!depth&&image.harness==='codex'?codexExitIndex(db,jsonLines(nativeBytes(store,image))):undefined;
+  // Selecting turns rebuilds Codex messages from native rows. Join typed
+  // outcomes before reducing calls to their error bit and omitted body.
+  // Text-only projections drop results entirely and need no extra pass.
+  // Inherited sessions already use the effective View with its own boundary.
+  const nativeExit=depth!=='text'&&image.harness==='codex'&&!codexLineageDescriptor(sourceHeader)
+    ?codexExitIndex(db,jsonLines(nativeBytes(store,image))):undefined;
   const input=sourceMessages(store,image,db,options.leaf);
   const automatic=automaticTextShare(options)?answeredText(input,db):undefined;
   const selectedTurns:number[]=[],messages:string[]=[];
@@ -286,7 +292,7 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
       if(bytes>limit){
         message=foldResult(image.harness,call,message,bytes,workspace,header.agentGoToolDialect as RecordValue|undefined,nativeExit?.(id));
         folded++;
-      }
+      }else if(nativeExit)message=codexResult(call,message,header.agentGoToolDialect as RecordValue|undefined,nativeExit(id));
       terminal=false;
     }else if(message.role!=='user')throw new Error('Unsupported selected message role '+message.role);
     if(depth==='text'||depth==='calls'){
@@ -393,16 +399,51 @@ function sourceMessages(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:
     ? visibleMessages(store,image) : authoredMessages(store,image,db,leaf);
 }
 
+// Read authored calls in native order, before parallel grouping can move a
+// reused ID ahead of the first result. A completion can arrive after stdout.
+function* authoredEvidence(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:string):Generator<RecordValue>{
+  const header=store.json<RecordValue>(image.view.header);
+  if(image.harness!=='codex' || codexLineageDescriptor(header)){
+    yield* sourceMessages(store,image,db,leaf);
+    return;
+  }
+  const exit=codexExitIndex(db,jsonLines(nativeBytes(store,image)));
+  const pending=new Map<string,RecordValue>();
+  for(const row of codexTeachingMessages(jsonLines(nativeBytes(store,image)))){
+    if(row.role==='assistant' && Array.isArray(row.content)){
+      for(const part of row.content as RecordValue[])if(part.type==='toolCall')pending.set(String(part.id),part);
+    }
+    if(row.role!=='toolResult'){yield row;continue;}
+    const id=String(row.toolCallId),call=pending.get(id);
+    if(!call)throw new Error('Missing historical call for Codex evidence');
+    pending.delete(id);
+    yield codexResult(call,row,header.agentGoToolDialect as RecordValue|undefined,exit(id));
+  }
+}
+
+// Skill discovery accepts reader names from several clients. In Codex a
+// dynamic Bash or Read can match those names without proving a successful read.
+// Restrict this gate to evidence. Do not rewrite the archived process state.
+function* verifiedEvidence(image:SessionSnapshot,messages:Iterable<RecordValue>){
+  for(const row of messages){
+    if(image.harness==='codex' && row.role==='toolResult' && !row.isError){
+      const status=codexShellName(row.toolName)?recordedProcess(row.details):undefined;
+      if(status?.state!=='exited' || status.exitCode!==0){yield {...row,isError:true};continue;}
+    }
+    yield row;
+  }
+}
+
 // Select evidence before reducing the chat. A tool read on a discarded branch
 // or turn must not grant access to a file in the exported workspace.
 export function withEvidence<T>(store:Store,image:SessionSnapshot,options:TextSelection,run:(messages:Iterable<RecordValue>)=>T){
   const {leaf,content}=options,turns=content?.turns;
   if(automaticTextShare(options))return withTrajectory(db=>{
-    const selection=answeredText(sourceMessages(store,image,db,leaf),db);
-    return run((function*(){for(const {row} of selection.messages)yield row;})());
+    const selection=answeredText(authoredEvidence(store,image,db,leaf),db);
+    return run(verifiedEvidence(image,(function*(){for(const {row} of selection.messages)yield row;})()));
   });
-  if(turns===undefined&&!leaf)return run(visibleMessages(store,image));
-  return withTrajectory(db=>run(selectedMessages(sourceMessages(store,image,db,leaf),turns)));
+  if(turns===undefined&&!leaf)return run(verifiedEvidence(image,visibleMessages(store,image)));
+  return withTrajectory(db=>run(verifiedEvidence(image,selectedMessages(authoredEvidence(store,image,db,leaf),turns))));
 }
 
 function* visibleMessages(store:Store,image:SessionSnapshot){

@@ -115,10 +115,15 @@ function awaited(node:Expression,env:StaticCalls):RecordValue[]|undefined {
 }
 
 export function codexShellScript(input:unknown, includeUnprinted=false):RecordValue[]|undefined {
+  return codexShellTrace(input,includeUnprinted)?.calls;
+}
+
+export function codexShellTrace(input:unknown, includeUnprinted=false) {
   if(typeof input!=='string'||input.length>128*1024)return;
   try {
     const program=parse(input,{ecmaVersion:2022,sourceType:'module'});
     let binding:{name:string;calls:RecordValue[]}|undefined;
+    let stdoutOnly=false;
     const calls:RecordValue[]=[];
     const env=new StaticCalls();
     const reserved=new Set(['tools','Promise','console','nodeRepl','text','JSON']);
@@ -144,6 +149,7 @@ export function codexShellScript(input:unknown, includeUnprinted=false):RecordVa
         if(includeUnprinted&&env.bind(id.name,init))continue;
         const found=awaited(init,env);
         if(!found)return;
+        if(init.type==='MemberExpression')stdoutOnly=true;
         binding={name:id.name,calls:found};continue;
       }
       // The caller check needs the effect even if JS did not print the result.
@@ -163,6 +169,9 @@ export function codexShellScript(input:unknown, includeUnprinted=false):RecordVa
         if(arg.arguments.length!==1||arg.arguments[0].type==='SpreadElement')return;
         arg=arg.arguments[0];
       }
+      // Reading .output drops the transport frame. Even well-formed JSON
+      // printed by this script can be ordinary process output.
+      if(arg.type==='MemberExpression')stdoutOnly=true;
       if(binding){
         if(!(arg.type==='Identifier'&&arg.name===binding.name || member(arg,binding.name,'output')&&binding.calls.length===1))return;
         calls.push(...binding.calls);binding=undefined;
@@ -174,7 +183,7 @@ export function codexShellScript(input:unknown, includeUnprinted=false):RecordVa
     }
     if(includeUnprinted && binding)calls.push(...binding.calls);
     else if(binding)return;
-    return calls.length && calls.length<=64?calls:undefined;
+    return calls.length && calls.length<=64?{calls,stdoutOnly}:undefined;
   }catch{return;}
 }
 
@@ -186,32 +195,44 @@ function frame(obj:unknown):obj is Frame{
     (f.exit_code==null||Number.isSafeInteger(f.exit_code));
 }
 
-// Strip only the code-mode transport envelope. Text inside a decoded output
-// field belongs to the child process, even when it resembles another frame.
-export function codexShellResults(content:RecordValue[],count:number,failed:boolean){
+function parseFrames(raw:string):Frame[]|undefined {
   const frames:Frame[]=[];
-  const chunks=content.map(block=>typeof block.text==='string'?block.text:'');
-  const envelope=/^Script completed\s+(?:Wall time:?\s+[\d.]+\s+seconds?\s+)?Output:[ \t]*(?:\r?\n)?/i;
-  const raw=chunks.map(chunk=>chunk.replace(envelope,'')).join('\n');
-  let parsed=true;
   for(const line of raw.split(/\r?\n/)){
     if(!line.trim())continue;
     try{
       const value:unknown=JSON.parse(line);
       const group:unknown[]=Array.isArray(value)?value:[value];
-      if(!group.length||!group.every(frame)){parsed=false;break;}
+      if(!group.length||!group.every(frame))return;
       for(const part of group)frames.push(part);
-    }catch{parsed=false;break;}
+    }catch{return;}
   }
+  return frames.length?frames:undefined;
+}
+
+// Strip only the code-mode transport envelope. Text inside a decoded output
+// field belongs to the child process, even when it resembles another frame.
+export function codexShellResults(content:RecordValue[],count:number,failed:boolean,stdoutOnly=false){
+  const chunks=content.map(block=>typeof block.text==='string'?block.text:'');
+  const envelope=/^Script completed\s+(?:Wall time:?\s+[\d.]+\s+seconds?\s+)?Output:[ \t]*(?:\r?\n)?/i;
+  const raw=chunks.map(chunk=>chunk.replace(envelope,'')).join('\n');
+  // Blocks may contain independent frames or split a single JSON line.
+  const frames=stdoutOnly?undefined:parseFrames(raw)??(chunks.length>1?parseFrames(chunks.join('').replace(envelope,'')):undefined);
   const results=Array.from({length:count},(_,i)=>{
     // Multiple calls share one outer result. Attribute output only when the
     // emitted order and the number of frames establish an unambiguous pairing.
-    if(parsed && frames.length && (count===1 || frames.length===count)){
+    if(frames && (count===1 || frames.length===count)){
       const assigned=count===1?frames:[frames[i]];
-      return {text:assigned.map(f=>f.output).join(''),error:failed || assigned.some(f=>typeof f.exit_code==='number'&&f.exit_code!==0)};
+      // Output-only chunks may surround the exit evidence. Conflicting
+      // codes cannot establish a single process outcome.
+      const code=assigned.find(f=>f.exit_code!=null)?.exit_code;
+      const status:RecordValue=typeof code==='number' && assigned.every(f=>f.exit_code==null || f.exit_code===code)
+        ? {state:'exited',source:'codex-desktop',exitCode:code}
+        : {state:'unknown',source:'codex-desktop'};
+      return {text:assigned.map(f=>f.output).join(''),error:failed || assigned.some(f=>typeof f.exit_code==='number'&&f.exit_code!==0),
+        details:{processStatus:status}};
     }
-    if(count===1 && !/"chunk_id"\s*:/.test(raw))return {text:raw,error:failed};
-    return {text:'Output retained in the source archive.',error:failed};
+    const text=count===1 && (stdoutOnly||!/"chunk_id"\s*:/.test(raw))?raw:'Output retained in the source archive.';
+    return {text,error:failed,details:{processStatus:{state:'unknown',source:'codex-desktop'}}};
   });
   return results;
 }

@@ -1,4 +1,5 @@
 import {submittedText} from './desktop-text.ts';
+import {receiptStatus} from './process-status.ts';
 import {previousTurnNote,unansweredNote} from './migration/capture/boundary.ts';
 import {stripVTControlCharacters} from 'node:util';
 import {closeSync,mkdtempSync,openSync,rmSync,writeFileSync} from 'node:fs';
@@ -278,7 +279,7 @@ export class ClaudeTranscript {
   }
 }
 
-export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void) {
+export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string>, emit:(r:RecordValue)=>void,receipt?:Json) {
   const role=wire.role;
   if(role==='system'){
     // Claude Code 2.1.352 records the effort setting as a separate empty
@@ -322,7 +323,9 @@ export function projectClaudeMessage(wire:RecordValue, pending:Map<string,string
       pending.delete(block.tool_use_id);
       const result=typeof block.content==='string' ? [{type:'text',text:block.content}] : block.content ?? [];
       if (!Array.isArray(result)) fail('tool result content');
-      emit({role:'toolResult',toolCallId:block.tool_use_id,toolName:name,content:result,isError:block.is_error===true,timestamp:0});
+      const processStatus=name==='Bash'?receiptStatus(receipt,block.tool_use_id):undefined;
+      emit({role:'toolResult',toolCallId:block.tool_use_id,toolName:name,content:result,isError:block.is_error===true,timestamp:0,
+        ...(processStatus?{details:{processStatus}}:{})});
     } else fail('unrecognized '+role+' block '+String(block.type));
   }
   flush();
@@ -503,7 +506,7 @@ function projectTranscriptOnly(path:ClaudePath,emit:(row:RecordValue)=>void) {
       if(pending.size && (!assistantId || message.id!==assistantId))fail('transcript-only history has an unanswered tool call');
       assistantId=message.id;
     }
-    projectClaudeMessage(message,pending,emit);
+    projectClaudeMessage(message,pending,emit,row.agentGoImport===1?row.capsuleProcessStatus:undefined);
   }
   if(pending.size)fail('unclosed tool use');
 }

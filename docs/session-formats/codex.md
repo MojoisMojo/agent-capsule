@@ -54,6 +54,10 @@ Codex records a provider-hosted web search as a standalone `web_search_call`. It
 
 For recognized `exec`/`js_repl` wrappers, extract the recorded `tools.exec_command` invocation and parse its `chunk_id`, wall time, exit status and `output` frames. Fold supported output into a paired historical tool result. Arbitrary JavaScript, subagent actions and external MCP calls have source-specific meaning. Retain provenance instead of executing the snippet or rendering the script as assistant text. [Wrapper grammar](../../src/harnesses/codex/shell-trace.ts)
 
+For built-in shell calls, the View records `details.processStatus` as `exited` with an integer exit code, `running` or `unknown`. A unique `exec_command_end` for the call takes precedence even if it follows the result. Ambiguous or malformed completions leave the exit unknown. Without a native completion, Capsule can use a matching imported record or a complete header before the output boundary. A script that prints only `.output` supplies no exit evidence. A tool error and a child process exit are separate facts.
+
+Converted rollouts can carry an optional, versioned `capsuleProcessStatus` on an imported result row outside the provider payload. It records historical information, confers no permissions and can be discarded by the host. Calls-only selection drops output and codes and can retain a bound `capsuleOmittedError` flag. Text selection drops tool results entirely. [Synthetic capture tests](../../test/codex.test.ts) · [Selection tests](../../test/workflow.test.ts)
+
 ## 6. Reasoning, media and artifacts
 
 `reasoning.summary` or `reasoning.content` supplies text. The source item rides on `codexReasoning` for native reconstruction. Opaque ciphertext stays scoped to the source provider. An `input_image` retains its typed payload in the view. Foreign serializers differ in which image representations they admit. Selection of a distillation window precedes validation of selected media. Provider counts record historical usage. Reading a rollout requires no inference.
