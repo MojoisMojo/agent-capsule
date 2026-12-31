@@ -350,17 +350,29 @@ test('Codex automatic skill evidence requires a successful shell read before red
   mkdirSync(workspace,{recursive:true});
   const source=meta();
   (source.payload as RecordValue).cwd=workspace;
+  const dynamic=['Bash','Read','read_file','shell_command'];
+  (source.payload as RecordValue).dynamic_tools=dynamic.map(name=>({name}));
   const rows=[source,codexRecord('event_msg',{type:'task_started'}),codexRecord('response_item',txt('check')),
     codexRecord('event_msg',{type:'user_message',message:'check'})];
-  for(const [name,output] of [['denied',commandFrame.replace('code 0','code 7')],['late',commandFrame],
-    ['unknown','no completion'],['ambiguous',commandFrame],['allowed',commandFrame],
-    ['verified',commandFrame.replace('code 0','code 7')]]){
+  function skillPath(name:string){
     const folder=join(home,'.codex','skills',name);
     mkdirSync(folder,{recursive:true});
     writeFileSync(join(folder,'SKILL.md'),'fixture '+name);
     writeFileSync(join(folder,'helper.txt'),'sibling '+name);
+    return '$HOME/.codex/skills/'+name+'/SKILL.md';
+  }
+  for(const [name,output] of [['denied',commandFrame.replace('code 0','code 7')],['late',commandFrame],
+    ['unknown','no completion'],['ambiguous',commandFrame],['allowed',commandFrame],
+    ['verified',commandFrame.replace('code 0','code 7')]]){
     rows.push(codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:name,
-      arguments:JSON.stringify({cmd:'cat "$HOME/.codex/skills/'+name+'/SKILL.md"'})}),commandOutput(name,output));
+      arguments:JSON.stringify({cmd:'cat "'+skillPath(name)+'"'})}),commandOutput(name,output));
+  }
+  for(const name of dynamic){
+    const path=skillPath(name);
+    const args=name==='Read'||name==='read_file'?{file_path:path}:{command:'cat "'+path+'"'};
+    const code=name==='shell_command'?0:7;
+    rows.push(codexRecord('response_item',{type:'function_call',name,call_id:name,arguments:JSON.stringify(args)}),
+      commandOutput(name,'Exit code: '+code+'\nWall time: 0.1 seconds\nOutput:\n'));
   }
   rows.push(commandEnd('late',7),commandEnd('verified',0),commandEnd('ambiguous',0),commandEnd('ambiguous',7),
     codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]}),
@@ -373,7 +385,7 @@ test('Codex automatic skill evidence requires a successful shell read before red
         content:{chat:'text',skills:'auto',paths:'remap',turns}});
       expect(store.image(saved.image).globalSkills?.slice().sort()).toEqual(['allowed','verified']);
       for(const id of store.reachable(saved.image))
-        expect(store.get(id).toString()).not.toMatch(/sibling (denied|late|unknown|ambiguous)/);
+        expect(store.get(id).toString()).not.toMatch(/sibling (denied|late|unknown|ambiguous|Bash|Read|read_file|shell_command)/);
     }
   }finally{if(original===undefined)delete process.env.HOME;else process.env.HOME=original;}
 });

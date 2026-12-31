@@ -6,6 +6,7 @@ import {desktopMessages} from './desktop-text.ts';
 import {projectClaudeMessage} from './claude-checkpoint.ts';
 import {claudeFromView} from './harnesses/claude/import.ts';
 import {codexExitIndex,codexResult,codexShellName,foldResult,resultOutputBytes} from './migration/tools/result.ts';
+import {recordedProcess} from './process-status.ts';
 import {dshAuthoredView} from './harnesses/dsh/authored-view.ts';
 import {groupCodexCalls} from './harnesses/codex/calls.ts';
 import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
@@ -420,12 +421,13 @@ function* authoredEvidence(store:Store,image:SessionSnapshot,db:DatabaseSync,lea
   }
 }
 
-// A raw Codex isError=false is not proof that a shell read succeeded.
+// Skill discovery accepts reader names from several clients. In Codex a
+// dynamic Bash or Read can match those names without proving a successful read.
 // Restrict this gate to evidence. Do not rewrite the archived process state.
 function* verifiedEvidence(image:SessionSnapshot,messages:Iterable<RecordValue>){
   for(const row of messages){
-    if(image.harness==='codex' && row.role==='toolResult' && (codexShellName(row.toolName)||row.toolName==='bash')){
-      const status=(row.details as RecordValue|undefined)?.processStatus as RecordValue|undefined;
+    if(image.harness==='codex' && row.role==='toolResult' && !row.isError){
+      const status=codexShellName(row.toolName)?recordedProcess(row.details):undefined;
       if(status?.state!=='exited' || status.exitCode!==0){yield {...row,isError:true};continue;}
     }
     yield row;
