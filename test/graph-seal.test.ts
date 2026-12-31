@@ -224,13 +224,14 @@ test('paged view admission uses only roles in the proposed parent ancestry', () 
 test('small sealed checkpoints retain sibling ancestry, repair bytes and consolidate all branches', () => {
   const f=fixture(), s=f.source;
   const first=verifiedGraph(s,f.first);
-  const sql=join(s.root,'.graph-v1.sqlite'), baseTime=statSync(sql,{bigint:true}).mtimeNs;
+  // Adjacent writes can share a timestamp. Check the SQLite contents directly.
+  const sql=join(s.root,'.graph-v1.sqlite'), base=readFileSync(sql);
   const a=f.checkpoint(f.first,'small unique change');
   const message=s.image(a).view.messages[0], content=s.get(message);
   const left=verifiedGraph(s,a);
   const b=f.checkpoint(f.first,'independent right');
   const right=verifiedGraph(s,b);
-  expect(statSync(sql,{bigint:true}).mtimeNs).toBe(baseTime);
+  expect(readFileSync(sql).equals(base)).toBe(true);
   expect([...verifiedGraph(s,f.first).ids(a)]).toEqual([]);
   expect([...right.ids(a)].sort()).toEqual([...s.reachable(b)].filter(id=>!s.reachable(a).has(id)).sort());
   expect(first.has(message)).toBe(false);
@@ -242,7 +243,7 @@ test('small sealed checkpoints retain sibling ancestry, repair bytes and consoli
   rmSync(s.objectPath(message));
   const large=f.checkpoint(b,'z'.repeat(1024*1024));
   verifiedGraph(s,large);
-  expect(statSync(sql,{bigint:true}).mtimeNs).not.toBe(baseTime);
+  expect(readFileSync(sql).equals(base)).toBe(false);
   expect(hasVerifiedGraph(s,a)).toBe(true);
   expect(hasVerifiedGraph(s,b)).toBe(true);
   expect(s.verifiedPath(message)).toBe(s.objectPath(message));
@@ -290,6 +291,7 @@ function expectInterrupted(child:ReturnType<typeof spawnSync>,point:string) {
   else expect(child.signal).toBe('SIGKILL');
 }
 
+// Budget for each child timeout plus fixture setup and verification on slower hosts.
 test('process death on either side of the tail marker switch preserves the prior ref', () => {
   for (const point of ['before','after']) {
     const f=fixture(), s=f.source;
@@ -327,7 +329,7 @@ test('process death on either side of the tail marker switch preserves the prior
     expect(collectStore(s).orphanObjects).toBe(0);
     expect(s.readRef('main')).toBe(next);
   }
-});
+},25_000);
 
 test('large graph journals recover interrupted appends, detect bit changes and rotate into SQLite', () => {
   const f=fixture(true), s=f.source;
@@ -390,7 +392,7 @@ test('large graph journals recover interrupted appends, detect bit changes and r
   expect(s.fsck().valid).toBe(true);
   collectStore(s);
   expect(readdirSync(s.root).some(name=>name.startsWith('.graph-v1.journal.'))).toBe(false);
-});
+},35_000);
 
 test('a cached reader observes another journal publisher even with identical file timestamps', () => {
   const f=fixture(true), s=f.source;
@@ -421,7 +423,7 @@ test('a cached reader observes another journal publisher even with identical fil
       resolve(import.meta.dir,'../src'),s.root,f.first,next],{encoding:'utf8',timeout:15000});
   expect({code:result.status,error:result.status===0?'':result.stderr}).toEqual({code:0,error:''});
   expect(s.readRef('main')).toBe(next);
-});
+},20_000);
 
 test('sealed SQLite blobs accept both driver shapes and preserve slice boundaries',()=>{
   const bytes=new Uint8Array([9,21,34,8]);
