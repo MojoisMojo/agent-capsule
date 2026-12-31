@@ -597,6 +597,10 @@ test.skipIf(process.platform!=='linux')('headless and SSH scans never start a br
   }
 },20000);
 
+function selectSites(url:URL,sites:string,origin=url.origin,source='same-origin'){
+  return fetch(url.href+'/select',{method:'POST',headers:{origin,'sec-fetch-site':source,'x-capsule-sites':sites}});
+}
+
 test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-minute optional link after exit without invoking an opener',async()=>{
   const marker=join(root,'opened');
   writeFileSync(join(root,'xdg-open'),'#!'+Bun.which('sh')+'\necho called > "$HOME/opened"\n',{mode:0o700});
@@ -634,8 +638,7 @@ test.skipIf(process.platform!=='linux')('desktop local scans leave a live five-m
       expect(page).toContain('Return to your chat');
       expect(page).not.toContain('cap recall');
       expect(existsSync(marker)).toBeFalse();
-      const select=(sites:string,origin=url.origin,source='same-origin')=>fetch(url.href+'/select',{method:'POST',
-        headers:{origin,'sec-fetch-site':source,'x-capsule-sites':sites}});
+      const select=selectSites.bind(null,url);
       expect((await post('/claim')).status).toBe(409);
       expect((await select('gemini','https://example.org')).status).toBe(403);
       expect((await select('gemini',url.origin,'cross-site')).status).toBe(403);
@@ -670,7 +673,9 @@ test('sidebar diagnostics cannot open History, import chats or export an archive
   const post=(path:string)=>fetch(new URL(path,url),{method:'POST',
     headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
   try{
-    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','gemini','doubao-web']});
+    expect((await post('/claim')).status).toBe(409);
+    expect((await selectSites(url,'chatgpt,doubao-web')).status).toBe(204);
+    expect(await post('/claim').then(r=>r.json())).toEqual({sites:[],diagnose:['chatgpt','doubao-web']});
     for(const path of ['/alive/login','/import','/export','/zip/chatgpt','/zip/gemini'])expect((await post(path)).status).toBe(403);
     expect(existsSync(join(home,'history'))).toBeFalse();
   }finally{await post('/done');}
@@ -694,11 +699,14 @@ test('web-only year launch enforces the requested dates, even for an old or mism
   const post=(path:string,data?:unknown)=>fetch(new URL(path,url),{method:'POST',
     headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret},body:JSON.stringify(data)});
   try{
+    expect((await post('/claim')).status).toBe(409);
+    expect((await selectSites(url,'gemini')).status).toBe(204);
+    expect((await selectSites(url,'chatgpt,gemini')).status).toBe(409);
     const claim=await post('/claim').then(r=>r.json()) as {collectedAt:number};
-    expect(claim).toMatchObject({sites:[],selected:['chatgpt','gemini'],range:'year',empty:['chatgpt','gemini']});
+    expect(claim).toMatchObject({sites:[],selected:['gemini'],range:'year',empty:['gemini']});
     const now=claim.collectedAt;
     const make=(ms:number)=>({...sample(),messages:[{role:'user',text:'dated',postedAt:new Date(ms).toISOString()}]});
-    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1),{...make(now),client:'doubao-web'}]){
+    for(const data of [sample(),make(scopes.yearStart(now)-1),make(now+1),{...make(now),client:'chatgpt'},{...make(now),client:'doubao-web'}]){
       expect((await post('/import',{format:'capsule.browser.batch.v1',chats:[make(now),data]})).status).toBe(400);
     }
     expect((await post('/zip/gemini',{})).status).toBe(403);
@@ -733,12 +741,15 @@ test('a per-run receiver starts during another write, accepts only its selected 
     expect(job.stdout).not.toContain(secret);
     const guide=await fetch(url).then(r=>r.text());
     expect(guide).not.toContain(secret);
-    expect(guide).toContain('Gemini (Web)');
-    expect(guide).not.toContain('ChatGPT (Web)');
+    expect(guide).toContain('id="sites"');
+    expect(guide).toContain('value="gemini" checked');
+    expect(guide).not.toContain('value="chatgpt"');
+    expect(guide).not.toContain('value="doubao-web"');
+    expect(guide).toContain('id="start"');
     expect(guide).toContain('href="https://chat.deepseek.com/"');
-    expect(guide).not.toContain('id="sites"');
-    expect((await fetch(browser.url+'/select',{method:'POST',
-      headers:{origin:url.origin,'sec-fetch-site':'same-origin','x-capsule-sites':'doubao-web'}})).status).toBe(403);
+    expect((await selectSites(url,'doubao-web')).status).toBe(400);
+    expect((await selectSites(url,'gemini,chatgpt')).status).toBe(400);
+    expect((await post('/claim')).status).toBe(409);
     const reveal=(origin:string)=>fetch(browser.url+'/show',{method:'POST',
       headers:{origin,'x-capsule-show':'folder','sec-fetch-site':'same-origin'}});
     expect((await reveal('https://example.org')).status).toBe(403);
@@ -749,6 +760,7 @@ test('a per-run receiver starts during another write, accepts only its selected 
     expect((await post('/alive/login')).status).toBe(409);
     expect((await post('/import',sample())).status).toBe(409);
     expect((await post('/export')).status).toBe(409);
+    expect((await selectSites(url,'gemini')).status).toBe(204);
     expect(await post('/claim').then(r=>r.json())).toEqual({sites:['gemini'],empty:['gemini']});
     expect(()=>readFileSync(ticket)).toThrow();
     expect((await post('/alive/login',null,origin,'wrong')).status).toBe(403);

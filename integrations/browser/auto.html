@@ -2,11 +2,17 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Capsule · Collect chats</title>
+<title data-zh="Capsule · 收集聊天记录">Capsule · Collect chats</title>
 <link rel="stylesheet" href="auto.css">
 <link rel="stylesheet" href="controls.css">
 <main>
-  <header><span aria-hidden="true"></span> CAPSULE <small data-zh="本机历史">Local history</small></header>
+  <header><span aria-hidden="true"></span> CAPSULE <small></small>
+    <button id="language" type="button">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+      </svg><span data-zh="English">中文</span>
+    </button>
+  </header>
   <h1 data-zh="自动收集聊天记录">Collect chats automatically</h1>
   <p class="fine" data-zh="保留此页和工作窗口，请勿最小化工作窗口。需要登录时，登录后会自动继续。">Keep this page and the collection window open, without minimizing it. Sign in if asked to resume automatically.</p>
   <button id="authorize" hidden data-zh="授予网站访问权限">Allow site access</button>
@@ -44,7 +50,7 @@
   </section>
   <details id="setup">
     <summary data-zh="终端排障与手动连接">Terminal troubleshooting and manual setup</summary>
-    <p data-zh="推荐运行 cap recall 选择来源，浏览器将自动连接。若需单独从工具栏导入，可执行下方命令。">Run cap recall to choose sources and connect automatically. For standalone toolbar imports use the command below.</p>
+    <p data-zh="运行 cap recall 选择网站，在引导页点「开始收集」。若需单独从工具栏导入，可执行下方命令。">Run cap recall, select websites and click Start collection in the browser guide. For standalone toolbar imports use the command below.</p>
     <code id="command"></code>
     <p data-zh="连接后无需配对码。运行 cap setup --browser disconnect 可断开连接。">No pairing codes after setup. Run cap setup --browser disconnect to disconnect.</p>
   </details>

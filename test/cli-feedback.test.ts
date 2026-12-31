@@ -119,7 +119,7 @@ test.skipIf(process.platform!=='linux')('DeepSeek ZIP selection is optional afte
   expect(JSON.parse(readFileSync(join(f.env.CAPSULE_HOME,'history/manifest.json'),'utf8')).selected).toEqual(['codex']);
 },15000);
 
-test.skipIf(process.platform!=='linux')('recall passes the menu web range to the receiver with a single Enter',async()=>{
+test.skipIf(process.platform!=='linux')('recall preserves the menu web range when the browser confirms the selection',async()=>{
   const f=fixture();
   // Advertise a desktop but leave the browser opener off PATH. Inspect only
   // this fixture's one-use loopback job and close it after each selection.
@@ -135,14 +135,13 @@ test.skipIf(process.platform!=='linux')('recall passes the menu web range to the
     const dir=join(ticketDir,'requests');
     const [file]=readdirSync(dir);
     const {port,secret}=JSON.parse(readFileSync(join(dir,file),'utf8'));
-    const post=(path:string)=>fetch('http://127.0.0.1:'+port+path,{method:'POST',
+    const origin='http://127.0.0.1:'+port;
+    const post=(path:string)=>fetch(origin+path,{method:'POST',
       headers:{origin:'chrome-extension://'+id,'x-capsule-web':secret}});
-    if(keys==='\r'){
-      const origin='http://127.0.0.1:'+port;
-      const confirm=await fetch(origin+'/'+file.slice(0,-5)+'/select',{method:'POST',
-        headers:{origin,'sec-fetch-site':'same-origin','x-capsule-sites':sites.join(',')}});
-      expect(confirm.status).toBe(204);
-    }
+    expect((await post('/claim')).status).toBe(409);
+    const confirm=await fetch(origin+'/'+file.slice(0,-5)+'/select',{method:'POST',
+      headers:{origin,'sec-fetch-site':'same-origin','x-capsule-sites':sites.join(',')}});
+    expect(confirm.status).toBe(204);
     const claim=await post('/claim').then(r=>r.json()) as {selected?:string[];sites:string[];range?:string};
     try{
       expect(claim.selected??claim.sites).toEqual(sites);

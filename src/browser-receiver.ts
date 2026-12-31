@@ -27,7 +27,8 @@ let collectedAt=0;
 const available=webClients.filter(site=>requested.includes(site));
 if(!/^[a-p]{32}$/.test(id)||!available.length||available.length!==requested.length||standby && diagnose)
   throw new Error('Invalid browser selection.');
-let sites=standby?[]:available;
+// The CLI limits which sites the guide can offer. Only Start commits a selection.
+let sites:typeof available=[];
 const home=capsuleHome(),directory=join(home,'browser','extension');
 const job=randomBytes(16).toString('hex'),secret=randomBytes(32).toString('base64url');
 const proof=createHash('sha256').update(secret).digest('hex');
@@ -63,7 +64,7 @@ const server=createServer({headersTimeout:10000,requestTimeout:30000},async(req,
   }
   // A link can be opened in two tabs. Lock the selection on the first
   // successful click and allow only identical retries before the claim.
-  if(standby && !claimed && req.method==='POST' && req.url==='/'+job+'/select'){
+  if(!claimed && req.method==='POST' && req.url==='/'+job+'/select'){
     if(req.headers.origin!=='http://'+host || req.headers['sec-fetch-site']!=='same-origin')return reply(403);
     const header=req.headers['x-capsule-sites'];
     if(typeof header!=='string')return reply(400);

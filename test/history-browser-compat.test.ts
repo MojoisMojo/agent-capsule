@@ -69,15 +69,45 @@ async function render(ua:string,platform:NodeJS.Platform='linux',brave=false,exp
   for(const tag of html.matchAll(/<[^>]* id="(\w+)"[^>]*>/g))
     elements.set(tag[1],{hidden:tag[0].includes(' hidden'),textContent:'',focus:()=>{focused=tag[1];}});
   const get=(name:string)=>elements.get(name)!;
+  const document={getElementById:get,documentElement:{lang:html.match(/<html lang="(\w+)"/)![1]},title:''};
   let copied='',probes=0;
+  let restoreCopyLabel=()=>{};
   await runInNewContext(html.match(/<script[^>]*>([\s\S]*?)<\/script>/)![1],{
     navigator:{userAgent:ua,brave,clipboard:{writeText:(s:string)=>{copied=s;}}},
-    document:{getElementById:get},location:new URL(link),setTimeout:()=>{},AbortSignal,
+    document,location:new URL(link),AbortSignal,clearTimeout:()=>{},
+    setTimeout:(fn:()=>void,delay:number)=>{if(delay===3000)restoreCopyLabel=fn;},
     fetch:async()=>{probes++;return {ok:false};},
   });
   if(!get('handoff').hidden)await get('copyLink').onclick!();
-  return {get,html,get copied(){return copied;},get focused(){return focused;},probes};
+  return {get,html,document,restoreCopyLabel,get copied(){return copied;},get focused(){return focused;},get probes(){return probes;}};
 }
+
+test('switching languages preserves the current guide status, clipboard feedback and probe count',async()=>{
+  for(const [ua,expired,en,zh] of [
+    ['Chrome/130 Edg/130',false,'Set up the Capsule extension','首次使用'],
+    ['Version/18 Safari/605',false,'This browser','此浏览器'],
+    ['Chrome/130',true,'This link expired','连接已过期'],
+  ] as const){
+    const view=await render(ua,'darwin',false,expired);
+    const {get,document,probes}=view;
+    for(let i=0;i<2;i++){
+      const toChinese=document.documentElement.lang==='en';
+      await get('language').onclick!();
+      expect(document.documentElement.lang).toBe(toChinese?'zh':'en');
+      expect(document.title).toBe('Capsule · '+(toChinese?'收集网页聊天':'Collect web chats'));
+      expect(get('languageName').textContent).toBe(toChinese?'English':'中文');
+      expect(get('state').textContent).toStartWith(toChinese?zh:en);
+      expect(view.probes).toBe(probes);
+      if(ua.includes('Edg'))expect(get('load').textContent).toContain(toChinese?'加载解压缩的扩展':'Load unpacked');
+      if(!get('handoff').hidden){
+        expect(get('copyLink').textContent).toBe(toChinese?'已复制':'Copied');
+        view.restoreCopyLabel();
+        expect(get('copyLink').textContent).toBe(toChinese?'复制本页链接':'Copy this link');
+        await get('copyLink').onclick!();
+      }
+    }
+  }
+});
 test('Chrome, Edge, Chromium and Brave see their manager, developer mode and folder button',async()=>{
   for(const [ua,scheme,brave] of [['Chrome/133','chrome',false],['Chromium/130','chrome',false],
     ['Chrome/130 Edg/130','edge',false],['Chrome/135','brave',true]] as const){
@@ -142,6 +172,17 @@ test('Mac browsers can reveal the extension in Finder and expired links send use
     expect(get('state').textContent).toMatch(/Return to your chat|回到刚才的聊天/);
     expect(get('state').textContent).not.toContain('cap recall');
   }
+});
+
+test('the guide explains first and later collections only for the default range',()=>{
+  const guide=installationGuide.bind(null,'extension','chrome-extension://example','example',['gemini'],Date.now()+10000,'linux');
+  for(const standby of [true,false]){
+    const page=guide({standby});
+    expect(page).toContain('首次收集全部可见会话，之后只收集新增或有变化的会话。');
+    expect(page).toContain('all visible chats the first time, then only new or updated chats');
+  }
+  for(const range of ['year','all'] as const)
+    expect(guide({range})).not.toMatch(/首次收集|the first time/);
 });
 
 test('optional Mac links keep the Safari fallback in chat and diagnostics only offer a supported browser',()=>{
