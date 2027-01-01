@@ -110,6 +110,8 @@ test('both languages keep chat instructions separate from terminal examples',()=
   }
 });
 
+// Each distinct example starts a CLI. Bound each launch separately in
+// cliContract and allow slow runners to finish the complete set.
 test('every README and usage guide command parses and each flag belongs to that subcommand',()=>{
   const verify=cliContract(cli);
   const guides=['docs/USAGE.md','docs/USAGE.zh-CN.md'].map(name=>readFileSync(join(project,name),'utf8'));
@@ -132,7 +134,7 @@ test('every README and usage guide command parses and each flag belongs to that 
     .toEqual([['inspect', 'checkpoint']]);
   expect(examples('```sh\nagent-go save \\\n --ref first && agent-go fork first --ref next | jq .image\n```\nInline `agent-go load`.').map(item=>item.argv))
     .toEqual([['save','--ref','first'],['fork','first','--ref','next'],['load']]);
-},30_000);
+},120_000);
 
 test('both README handoffs and the linked offline walkthrough run through the installed CLI',()=>{
   const temp=process.env.AGENT_GO_TEST_TMP;

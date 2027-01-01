@@ -70,7 +70,9 @@ export function quickstart(markdown:string) {
 }
 
 export function cliContract(cli:string){
-  const run=(args:string[])=>execFileSync(process.execPath,[cli,...args,'--help'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const run=(args:string[])=>execFileSync(process.execPath,[cli,...args,'--help'],{
+    encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:10_000,
+  });
   const cache=new Map<string,{flags:Set<string>}>();
   const commandInfo=(args:string[])=>{
     const key=JSON.stringify(args);
