@@ -3,6 +3,7 @@ import {Parser} from 'htmlparser2';
 import {fileBuffers} from '../session-io.ts';
 import {digest,Transcript} from './messages.ts';
 import type {Session} from './read.ts';
+import {takeoutHtmlPromptId} from './web-dates.ts';
 
 const invalid=()=>new Error('Expected a complete Gemini Apps MyActivity.html with recognizable prompts and time zones. No changes imported.');
 const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
@@ -46,11 +47,17 @@ function activity(lines:string[]):Session|undefined{
   const response=lines.slice(i+1).join('\n').trim();
   const out=new Transcript();
   out.add('prompt','user',prompt,time);
-  if(!out.messages.has('prompt'))return;
+  const question=out.messages.get('prompt');
+  if(!question)return;
   if(response)out.add('answer','assistant',response,time);
-  out.gaps.add(out.messages.has('answer')?'single-turn':'prompt-only');
+  const answered=out.messages.has('answer');
+  out.gaps.add(answered?'single-turn':'prompt-only');
   const profile=digest('web-export','gemini');
-  return {harness:'gemini',profile,id:digest(profile,digest(time,prompt)),
+  // A bare HTML card can otherwise have the same body and path as JSON
+  // recorded at exactly .000. Preserve the distinction across transfers.
+  if(!answered)question.id=takeoutHtmlPromptId;
+  const key=answered?digest(time,prompt):digest(takeoutHtmlPromptId,time,prompt);
+  return {harness:'gemini',profile,id:digest(profile,key),
     messages:[...out.messages.values()],gaps:[...out.gaps]};
 }
 

@@ -100,24 +100,26 @@ function mergeWindowedPreviews(db:DatabaseSync){
   `);
 }
 
-// Takeout HTML records whole seconds and can include a reply. JSON may
-// retain fractions of a second but only supplies the prompt. Prefer the
-// answered copy at the same instant. For a rounded time require a unique
-// pair, so a later import can undo the match if another candidate appears.
+export const takeoutHtmlPromptId=digest('gemini-takeout-html-prompt');
+
+// Only JSON supplies precise instants, including a genuine .000. A bare
+// HTML card must not make an otherwise unique JSON match ambiguous.
+// Prefer a reply, then a precise prompt, then a second-resolution prompt.
 function mergeTakeout(db:DatabaseSync){
   db.exec(`
     WITH candidates AS (
-      SELECT a.sid,a.answered,
-        row_number() OVER (PARTITION BY a.prompt,m.at ORDER BY a.answered DESC,a.sid) AS priority,
+      SELECT a.sid,a.answered,a.rounded,
+        row_number() OVER (PARTITION BY a.prompt,m.at ORDER BY a.answered DESC,a.rounded,a.sid) AS priority,
         sum(a.answered) OVER w AS answers,
-        min(m.at) FILTER (WHERE a.answered=0) OVER w AS firstPrompt,
-        max(m.at) FILTER (WHERE a.answered=0) OVER w AS lastPrompt
+        min(m.at) FILTER (WHERE a.rounded=0) OVER w AS firstPrompt,
+        max(m.at) FILTER (WHERE a.rounded=0) OVER w AS lastPrompt
       FROM gemini_activities a JOIN messages m ON m.sid=a.sid AND m.line=1
       WHERE a.prompt IS NOT NULL AND m.at IS NOT NULL
       WINDOW w AS (PARTITION BY a.prompt,m.at/1000)
     )
     INSERT INTO web_dates(sid,line,hidden)
-    SELECT sid,1,1 FROM candidates WHERE answered=0 AND (priority>1 OR (answers=1 AND firstPrompt=lastPrompt));
+    SELECT sid,1,1 FROM candidates WHERE answered=0
+      AND (priority>1 OR ((answers=1 OR rounded=1) AND firstPrompt=lastPrompt));
   `);
 }
 
@@ -128,15 +130,19 @@ export function webDateIndex(db:DatabaseSync,existing:(clients:WebClient[])=>Ite
   const migrate=missingWebIndexes(db);
   db.exec('CREATE TABLE IF NOT EXISTS web_turns (sid TEXT,line INTEGER,pair TEXT,preview INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS web_pair ON web_turns(pair);'+
-    'CREATE TABLE IF NOT EXISTS gemini_activities (sid TEXT PRIMARY KEY,prompt TEXT,answered INTEGER);'+
+    'CREATE TABLE IF NOT EXISTS gemini_activities (sid TEXT PRIMARY KEY,prompt TEXT,answered INTEGER,rounded INTEGER);'+
     'CREATE TABLE IF NOT EXISTS web_preview_lines (sid TEXT,line INTEGER,token TEXT,day INTEGER,activity INTEGER,inheritedDay INTEGER,PRIMARY KEY(sid,line));'+
     'CREATE INDEX IF NOT EXISTS preview_start ON web_preview_lines(token) WHERE line=1;'+
     'CREATE TABLE IF NOT EXISTS web_dates (sid TEXT,line INTEGER,at INTEGER,hidden INTEGER,activity INTEGER,PRIMARY KEY(sid,line));');
   if(!db.prepare('PRAGMA table_info(web_dates)').all().some(row=>row.name==='activity'))
     db.exec('ALTER TABLE web_dates ADD COLUMN activity INTEGER');
+  // Older bare prompts have no format marker. Treat them as precise so
+  // an actual JSON repeat at the start of a second is never discarded.
+  if(!db.prepare('PRAGMA table_info(gemini_activities)').all().some(row=>row.name==='rounded'))
+    db.exec('ALTER TABLE gemini_activities ADD COLUMN rounded INTEGER; UPDATE gemini_activities SET rounded=answered');
   const insert=db.prepare('INSERT OR IGNORE INTO web_turns VALUES(?,?,?,?)');
   const snapshot=db.prepare('INSERT OR IGNORE INTO web_preview_lines(sid,line,token,day,activity) VALUES(?,?,?,?,?)');
-  const activity=db.prepare('INSERT OR IGNORE INTO gemini_activities VALUES(?,?,?)');
+  const activity=db.prepare('INSERT OR IGNORE INTO gemini_activities VALUES(?,?,?,?)');
   const complementary=db.prepare('SELECT 1 FROM gemini_activities WHERE sid=? AND prompt IS NOT NULL AND answered<>?');
   function add(sid:string,harness:string,flags:readonly string[],messages:Message[]){
     const preview=Number(flags.includes('visible-only'));
@@ -146,7 +152,8 @@ export function webDateIndex(db:DatabaseSync,existing:(clients:WebClient[])=>Ite
         (messages.length===1 && flags.includes('prompt-only') ||
          messages.length===2 && flags.includes('single-turn') && answer.role==='assistant' &&
          !answer.sidechain && answer.time===question.time);
-      activity.run(sid,valid?digest(question.text.trim().replace(/\r\n?/g,'\n')):null,Number(!!answer));
+      activity.run(sid,valid?digest(question.text.trim().replace(/\r\n?/g,'\n')):null,Number(!!answer),
+        Number(!!answer || question?.id===takeoutHtmlPromptId));
     }
     if(preview)for(const [i,m] of messages.entries()){
       snapshot.run(sid,i+1,digest(harness,m.id,m.role,m.text),

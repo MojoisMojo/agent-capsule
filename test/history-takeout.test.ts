@@ -24,6 +24,48 @@ const wrap=(cards:string)=>'<html><head><title>My Activity History</title></head
 const date='Jan 2, 2025, 3:04:05 PM UTC';
 const read=()=>importHistory(file,false,home);
 
+test('a prompt-only HTML copy does not split a matched Takeout activity',async()=>{
+  const json=join(root,'MyActivity.json'),bare=join(root,'bare.html');
+  writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>answer')));
+  writeFileSync(bare,wrap(card('Prompted continue<br>'+date)));
+  writeFileSync(json,JSON.stringify([{header:'Gemini Apps',title:'Prompted continue',time:'2025-01-02T15:04:05.123Z'}]));
+  const orders=[[file,json,bare],[file,bare,json],[json,file,bare],[json,bare,file],[bare,json,file],[bare,file,json]];
+  const pair={sessions:1,messages:2,user:1,assistant:1};
+  for(const [i,order] of orders.entries()){
+    const dir=join(home,String(i));
+    for(const path of order){
+      expect(await importHistory(path,false,dir)).toMatchObject({conflicts:0});
+      expect(searchHistory(['continue'],{role:'user'},dir).items).toHaveLength(1);
+    }
+    for(const path of order)expect(await importHistory(path,false,dir)).toMatchObject({duplicates:1,imported:0});
+    expect(historyStatus(dir,undefined,2025).annual?.clients.gemini).toEqual(pair);
+  }
+  const {file:archive}=await exportHistory('year.hcapsule',root,join(home,'0'),{HOME:root},false,'gemini');
+  const target=join(root,'destination');
+  expect(await importHistory(archive,false,target)).toMatchObject({imported:3});
+  expect(historyStatus(target,undefined,2025).annual?.clients.gemini).toEqual(pair);
+});
+
+test('a bare Takeout card preserves precise repeats when more JSON arrives',async()=>{
+  const json=join(root,'MyActivity.json');
+  const ask=(ms:string)=>({header:'Gemini Apps',title:'Prompted continue',time:'2025-01-02T15:04:05.'+ms+'Z'});
+  writeFileSync(json,JSON.stringify([ask('450')]));
+  await importHistory(json,false,home);
+  const db=new DatabaseSync(join(home,'history','index.sqlite'));
+  try{db.exec('ALTER TABLE gemini_activities DROP COLUMN rounded');}finally{db.close();}
+  writeFileSync(file,wrap(card('Prompted continue<br>'+date)));
+  await read();
+  const times=()=>searchHistory(['continue'],{role:'user'},home).items.map(m=>m.time);
+  expect(times()).toEqual([ask('450').time]);
+  writeFileSync(json,JSON.stringify([ask('000')]));
+  expect(await importHistory(json,false,home)).toMatchObject({imported:1,conflicts:0});
+  expect(times()).toEqual([ask('450').time,ask('000').time]);
+  writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>answer')));
+  expect(await read()).toMatchObject({imported:1,conflicts:0});
+  expect(times()).toEqual([ask('450').time,ask('000').time]);
+  expect(historyStatus(home,undefined,2025).annual?.clients.gemini).toEqual({sessions:2,messages:3,user:2,assistant:1});
+});
+
 test('Takeout keeps repeated prompts at distinct instants and other prompts at the same instant',async()=>{
   const json=join(root,'MyActivity.json');
   const ask=(time:string,text='继续')=>({header:'Gemini Apps',title:'Prompted '+text,time:'2025-01-02T15:04:'+time+'Z'});
