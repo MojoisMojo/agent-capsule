@@ -19,10 +19,9 @@ const modules: {groups: Group[]; paths: string[]}[] = [
     'src/restore-receipt.ts', 'src/restore-history.ts', 'src/desktop-restore.ts',
     'src/convert.ts', 'src/convert-stream.ts', 'src/dialect-stream.ts',
   ]},
-  {groups: ['platform'], paths: [
-    'src/platform/', 'src/native/', 'src/platform.ts', 'src/windows-rebuild.ts',
-    'src/host-fs.ts',
-  ]},
+  // Only narrow known platform helpers. Filesystem, compression and other
+  // shared utilities fall through to all groups in either source layout.
+  {groups: ['platform'], paths: ['src/windows-rebuild.ts']},
   {groups: ['core'], paths: [
     'src/cli/', 'src/cli-args.ts', 'src/cli-confirm.ts', 'src/cli-error.ts', 'src/cli-help.ts',
     'src/cli-recent.ts', 'src/cli-render.ts', 'src/cli-update.ts',

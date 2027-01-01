@@ -21,7 +21,7 @@ test('affected suites accumulate across source modules, tests and layout changes
   expect(plan(['src/history/read.ts', 'README.md'])).toEqual(['quality', 'history']);
   expect(plan(['src/cli-ui.ts', 'src/cli/ui.ts'])).toEqual(['quality', 'core']);
   expect(plan(['src/migration/restore/source.ts', 'src/restore-source.ts'])).toEqual(['quality', 'migration']);
-  expect(plan(['src/host-fs.ts', 'src/platform/fs.ts'])).toEqual(['quality', 'platform']);
+  expect(plan(['src/windows-rebuild.ts'])).toEqual(['quality', 'platform']);
   expect(plan(['src/migration/paths.ts', 'integrations/browser/auto.js', 'src/history/web.ts']))
     .toEqual(['quality', 'migration', 'history']);
   expect(plan(['skills/codex/SKILL.md'])).toEqual(['quality', 'core', 'history']);
@@ -39,6 +39,12 @@ test('affected suites accumulate across source modules, tests and layout changes
   ]));
   const browser = ['test/history-ssh.test.ts', 'scripts/check-browser.mjs', 'integrations/browser/auto.js'];
   expect(plan(browser)).toEqual(['quality', 'history']);
+});
+
+test('shared platform utilities keep indirect callers such as Core symlink restoration covered', () => {
+  for (const file of ['host-fs', 'platform/fs', 'platform', 'platform/compression/zstd', 'platform/new-helper']) {
+    expect(plan(['src/' + file + '.ts']), file).toEqual(full);
+  }
 });
 
 test('platform helpers also select the suites that exercise them through the CLI', () => {
