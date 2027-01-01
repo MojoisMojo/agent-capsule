@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 import {failedTestFiles} from './test-diagnostics.ts';
-import {existsSync, mkdtempSync, readdirSync, realpathSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {portable, posixGroups, testFiles, units, windowsGroups, windowsIdentity} from './test-suites.ts';
@@ -59,6 +59,16 @@ if(mode==='--all'||mode==='--corpus'){
 }
 const nodeExecutable=env.AGENT_GO_NODE24??Bun.which('node');
 const toolDirs:string[]=[];
+// Ubuntu's awk symlink runs through the hidden alternatives directory.
+// Point the release test directly at the already readable system binary.
+if(process.platform==='linux' && files.includes('release-workflow.test.ts')){
+  const awk=Bun.which('awk');
+  if(awk){
+    const bin=mkdtempSync(join(directory,'tools-'));
+    symlinkSync(realpathSync(awk),join(bin,'awk'));
+    toolDirs.push(bin);
+  }
+}
 if(nodeExecutable){
   const resolvedNode=existsSync(nodeExecutable)?realpathSync(nodeExecutable):resolve(nodeExecutable);
   toolDirs.push(dirname(resolve(nodeExecutable)));
