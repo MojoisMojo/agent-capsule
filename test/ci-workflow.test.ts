@@ -1,8 +1,8 @@
 import {expect, test} from 'bun:test';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, sep} from 'node:path';
 import {parse} from 'yaml';
 import {scripts} from '../package.json';
 
@@ -13,69 +13,68 @@ const groups = ['quality', 'core', 'migration', 'history', 'platform'];
 
 const selected = (group: string) => "contains(fromJSON(needs.plan.outputs.groups), '" + group + "')";
 
-test('the Linux sandbox probe only requests user namespaces on a restricted hosted runner', () => {
+test('the Linux sandbox probe retries only with the system bubblewrap on a restricted hosted runner', () => {
+  expect(check['runs-on']).toContain("inputs.native && 'macos-latest' || 'ubuntu-24.04'");
   const probe = steps.find(step => step.id === 'sandbox')!;
-  expect(probe?.if).toBe("runner.os == 'Linux'");
+  expect(probe.if).toBe("runner.os == 'Linux'");
   expect(steps.indexOf(probe)).toBeLessThan(steps.findIndex(step => step.id === 'build'));
-  expect(probe.run).toContain('run test:sandbox --local-network');
-  const dir = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'probe-'));
+  const bwrap = join(sep, 'usr', 'bin', 'bwrap');
   const denial = 'bwrap: setting up uid map: Permission denied';
-  try {
-    function run(error = '', runner = 'github-hosted', restricted = '1', retry = '0') {
-      // Exercise the workflow script with synthetic diagnostics and no host changes.
-      return spawnSync('bash', ['-eo', 'pipefail', '-c', `
-        bun() { if [[ -n "$PROBE_ERROR" ]]; then echo "$PROBE_ERROR" >&2; return 1; fi; }
+  const nested = 'apply-seccomp: unshare(CLONE_NEWUSER): Operation not permitted';
+  const command = '--no-env-file run test:sandbox --local-network -- bun --version';
+  function run(error = '', options: {runner?: string; restricted?: string; binary?: string; retry?: string; parser?: string} = {}) {
+    const dir = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'probe-'));
+    try {
+      // Run the workflow itself. The fake parser records the policy without loading it.
+      const result = spawnSync('bash', ['-eo', 'pipefail', '-c', `
+        bun() {
+          echo "$*" >> calls
+          local problem="$PROBE_ERROR"
+          if [[ -e profile ]]; then problem="$RETRY_ERROR"; fi
+          if [[ -n "$problem" ]]; then echo "$problem private-fixture" >&2; return 1; fi
+        }
         sysctl() { echo "$RESTRICTED"; }
-        sudo() { echo "sudo $*"; cat; }
-        aa-exec() { echo "retry $*"; return "$RETRY"; }
+        realpath() { echo "$SYSTEM_BWRAP"; }
+        sudo() {
+          [[ "$*" == 'apparmor_parser --add --skip-cache' ]] || exit 2
+          cat > profile
+          return "$PARSER"
+        }
         ${probe.run}
       `], {cwd: dir, encoding: 'utf8', env: {
-        PATH: process.env.PATH, GITHUB_ENV: 'output', RUNNER_ENVIRONMENT: runner,
-        PROBE_ERROR: error, RESTRICTED: restricted, RETRY: retry,
+        PATH: process.env.PATH, RUNNER_ENVIRONMENT: options.runner ?? 'github-hosted',
+        PROBE_ERROR: error, RESTRICTED: options.restricted ?? '1', RETRY_ERROR: options.retry ?? '',
+        SYSTEM_BWRAP: options.binary ?? bwrap, PARSER: options.parser ?? '0',
       }});
+      const read = (name: string) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim() : '';
+      return {...result, calls: read('calls'), profile: read('profile')};
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
     }
-    const ok = run();
-    expect(ok.status).toBe(0);
-    expect(ok.stdout).not.toContain('sudo');
-    for (const failure of [run(denial, 'self-hosted'), run(denial, 'github-hosted', '0'), run('missing executable')]) {
-      expect(failure.status).toBe(1);
-      expect(failure.stdout).not.toContain('sudo');
-      expect(failure.stderr).toContain('::error::');
-    }
-    const output = join(dir, 'output');
-    expect(run(denial, 'github-hosted', '1', '1').status).toBe(1);
-    expect(existsSync(output)).toBe(false);
-    for (const error of [denial, 'bwrap: No permissions to create a new namespace',
-      'apply-seccomp: unshare(CLONE_NEWUSER): Operation not permitted']) {
-      const repaired = run(error);
-      expect(repaired.status, repaired.stderr).toBe(0);
-      expect(repaired.stdout).toContain('sudo apparmor_parser --add --skip-cache');
-      expect(repaired.stdout).toContain('retry -p capsule-ci-srt -- bun');
-      expect(readFileSync(output, 'utf8')).toBe('CAPSULE_CI_SRT_USERNS=1\n');
-      rmSync(output);
-    }
-  } finally {
-    rmSync(dir, {recursive: true, force: true});
   }
-});
-
-test.if(process.platform === 'linux')('the profile launcher consumes its flag once and preserves the test exit code', () => {
-  const dir = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'launcher-'));
-  try {
-    writeFileSync(join(dir, 'aa-exec'), `#!${Bun.which('sh')}
-      echo "$CAPSULE_CI_SRT_USERNS:$*"
-      exit 23
-    `, {mode: 0o755});
-    const script = join(import.meta.dir, '../scripts/test.ts');
-    const child = spawnSync(process.execPath, ['--no-env-file', script, '--platform'], {
-      env: {PATH: dir + ':' + process.env.PATH, RUNNER_ENVIRONMENT: 'github-hosted', CAPSULE_CI_SRT_USERNS: '1'},
-      encoding: 'utf8', timeout: 3000,
-    });
-    expect(child.status, child.stderr).toBe(23);
-    expect(child.stdout.trim()).toBe(`:-p capsule-ci-srt -- ${process.execPath} --no-env-file ${script} --platform`);
-  } finally {
-    rmSync(dir, {recursive: true, force: true});
+  expect(run()).toMatchObject({status: 0, calls: command, profile: ''});
+  for (const failure of [run(denial, {runner: 'self-hosted'}), run(denial, {restricted: '0'}),
+    run(denial, {binary: 'untrusted/bwrap'}), run('missing executable'),
+    run('apply-seccomp: write uid_map: No space left on device')]) {
+    expect(failure).toMatchObject({status: 1, calls: command, profile: ''});
+    expect(failure.stderr).toContain('::error::');
+    expect(failure.stderr).not.toContain('private-fixture');
   }
+  expect(run(denial, {parser: '1'})).toMatchObject({status: 1, calls: command});
+  for (const error of [denial, 'bwrap: No permissions to create a new namespace', nested]) {
+    const repaired = run(error);
+    expect(repaired.status, repaired.stderr).toBe(0);
+    expect(repaired.calls).toBe(command + '\n' + command);
+    expect(repaired.profile).toContain('profile capsule-ci-bwrap "' + bwrap + '" flags=(unconfined)');
+    expect(repaired.profile).toContain('userns,');
+  }
+  const retry = run(denial, {retry: nested});
+  expect(retry.status).toBe(1);
+  expect(retry.stdout).toContain('bwrap user namespace denied');
+  expect(retry.stdout).not.toContain('private-fixture');
+  expect(retry.stderr).toContain('::error::');
+  expect(retry.stderr).toContain('apply-seccomp');
+  expect(retry.stderr).not.toContain('private-fixture');
 });
 
 test('the plan uses the PR base and can check docs before any install or build', () => {

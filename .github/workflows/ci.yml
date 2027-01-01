@@ -47,7 +47,9 @@ jobs:
     needs: plan
     if: &code contains(fromJSON(needs.plan.outputs.groups), 'quality')
     name: Core checks (${{ inputs.native && 'macOS' || 'Linux' }})
-    runs-on: ${{ inputs.native && 'macos-latest' || 'ubuntu-latest' }}
+    # Ubuntu 26.04 strips capabilities from bubblewrap children. SRT's seccomp
+    # helper needs a nested user namespace before it can isolate the tests.
+    runs-on: ${{ inputs.native && 'macos-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     outputs:
       quality: ${{ steps.quality.outcome }}
@@ -80,32 +82,56 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          probe=(bun --no-env-file run test:sandbox --local-network -- bun --version)
-          if result=$("${probe[@]}" 2>&1); then
-            echo "Sandbox started with the runner defaults."
-            exit 0
-          fi
-          printf '%s\n' "$result" >&2
-          denied='(bwrap: (setting up uid map|Creating new namespace failed)|apply-seccomp: .*(NEWUSER|userns|uid_map)).*(Permission denied|Operation not permitted)'
-          denied+='|bwrap: No permissions to create a new namespace'
-          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]] || ! grep -Eq "$denied" <<< "$result" ||
+          # Keep paths, environment values and raw subprocess output out of annotations.
+          probe() {
+            local result
+            if result=$(bun --no-env-file run test:sandbox --local-network -- bun --version 2>&1); then
+              echo 'Linux test sandbox started.'
+              return 0
+            fi
+            local denied='(Permission denied|Operation not permitted)'
+            if grep -Eq "bwrap: (setting up uid map|Creating new namespace failed).*$denied|bwrap: No permissions to create a new namespace" <<< "$result"; then
+              reason='bwrap user namespace denied'
+            elif grep -Eq "apply-seccomp: .*(NEWUSER|userns|uid_map).*$denied" <<< "$result"; then
+              reason='apply-seccomp user namespace denied'
+            else
+              case "$result" in
+                *"bwrap:"*) reason='bwrap startup failed' ;;
+                *"apply-seccomp:"*) reason='apply-seccomp startup failed' ;;
+                *socat*) reason='socat startup failed' ;;
+                *) reason='SRT could not launch Bun' ;;
+              esac
+            fi
+            return 1
+          }
+          if probe; then exit 0; fi
+          if [[ "$RUNNER_ENVIRONMENT" != github-hosted || "$reason" != *'user namespace denied' ]] ||
              [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" != 1 ]]; then
-            echo '::error::Linux test sandbox failed to start. Check the SRT diagnostic above.' >&2
+            echo "::error::Linux sandbox probe failed ($reason)." >&2
             exit 1
           fi
-          # Ubuntu can deny user namespaces to both bubblewrap and SRT's seccomp helper.
-          # No executable attachment or on-disk policy. Only the test runner opts in.
-          sudo apparmor_parser --add --skip-cache <<'PROFILE'
+          # Attach only to the system executable. An unprivileged aa-exec transition
+          # can stack the default restriction onto the requested profile.
+          bwrap=$(realpath "$(command -p -v bwrap)" 2>/dev/null || true)
+          if [[ ! "$bwrap" =~ ^/(usr/)?bin/bwrap$ ]]; then
+            echo "::error::Linux sandbox probe failed ($reason). System bubblewrap unavailable." >&2
+            exit 1
+          fi
+          echo "::notice::Linux sandbox probe failed ($reason). Retrying with a temporary bubblewrap profile."
+          if ! sudo apparmor_parser --add --skip-cache <<PROFILE
           abi <abi/4.0>,
-          profile capsule-ci-srt flags=(unconfined) {
+          profile capsule-ci-bwrap "$bwrap" flags=(unconfined) {
             userns,
           }
           PROFILE
-          if ! aa-exec -p capsule-ci-srt -- "${probe[@]}"; then
-            echo '::error::The test sandbox still failed to start with user namespaces enabled.' >&2
+          then
+            echo "::error::Linux sandbox probe failed ($reason). Cannot add the temporary bubblewrap profile." >&2
             exit 1
           fi
-          echo 'CAPSULE_CI_SRT_USERNS=1' >> "$GITHUB_ENV"
+          if ! probe; then
+            echo "::error::Linux sandbox probe failed after applying the bubblewrap profile ($reason)." >&2
+            exit 1
+          fi
       - name: Prepare the macOS test sandbox
         if: runner.os == 'macOS'
         run: command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
