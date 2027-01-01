@@ -90,12 +90,25 @@ jobs:
               return 0
             fi
             local denied='(Permission denied|Operation not permitted)'
-            if grep -Eq "bwrap: (setting up uid map|Creating new namespace failed).*$denied|bwrap: No permissions to create a new namespace" <<< "$result"; then
+            # Ubuntu 24.04's bubblewrap omits "a" in "create a new namespace".
+            local userns="bwrap: (setting up [ug]id map|Creating new namespace failed).*$denied|bwrap: No permissions to create (a )?new namespace"
+            if grep -Eq "$userns" <<< "$result"; then
               reason='bwrap user namespace denied'
+            elif grep -Eq 'bwrap: loopback: Failed RTM_NEW(ADDR|LINK)' <<< "$result"; then
+              # Bubblewrap 0.9 brings up loopback before mapping IDs. Confirm
+              # the namespace denial separately without network isolation.
+              local mapping
+              reason='bwrap loopback setup failed'
+              if ! mapping=$(bwrap --unshare-user --ro-bind / / -- true 2>&1) && grep -Eq "$userns" <<< "$mapping"; then
+                reason='bwrap loopback: user namespace denied'
+              fi
             elif grep -Eq "apply-seccomp: .*(NEWUSER|userns|uid_map).*$denied" <<< "$result"; then
               reason='apply-seccomp user namespace denied'
             else
               case "$result" in
+                *"bwrap: "*"No such file or directory"*) reason='bwrap path missing' ;;
+                *"bwrap: "*"Read-only file system"*) reason='bwrap mount read-only' ;;
+                *"bwrap: "*"Permission denied"*|*"bwrap: "*"Operation not permitted"*) reason='other bwrap permission failure' ;;
                 *"bwrap:"*) reason='bwrap startup failed' ;;
                 *"apply-seccomp:"*) reason='apply-seccomp startup failed' ;;
                 *socat*) reason='socat startup failed' ;;

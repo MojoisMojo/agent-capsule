@@ -22,7 +22,7 @@ test('the Linux sandbox probe retries only with the system bubblewrap on a restr
   const denial = 'bwrap: setting up uid map: Permission denied';
   const nested = 'apply-seccomp: unshare(CLONE_NEWUSER): Operation not permitted';
   const command = '--no-env-file run test:sandbox --local-network -- bun --version';
-  function run(error = '', options: {runner?: string; restricted?: string; binary?: string; retry?: string; parser?: string} = {}) {
+  function run(error = '', options: {runner?: string; restricted?: string; binary?: string; retry?: string; parser?: string; mapping?: string} = {}) {
     const dir = mkdtempSync(join(process.env.AGENT_GO_TEST_TMP ?? tmpdir(), 'probe-'));
     try {
       // Run the workflow itself. The fake parser records the policy without loading it.
@@ -35,6 +35,10 @@ test('the Linux sandbox probe retries only with the system bubblewrap on a restr
         }
         sysctl() { echo "$RESTRICTED"; }
         realpath() { echo "$SYSTEM_BWRAP"; }
+        bwrap() {
+          [[ "$*" == '--unshare-user --ro-bind / / -- true' ]] || exit 2
+          if [[ -n "$MAPPING_ERROR" ]]; then echo "$MAPPING_ERROR" >&2; return 1; fi
+        }
         sudo() {
           [[ "$*" == 'apparmor_parser --add --skip-cache' ]] || exit 2
           cat > profile
@@ -44,7 +48,7 @@ test('the Linux sandbox probe retries only with the system bubblewrap on a restr
       `], {cwd: dir, encoding: 'utf8', env: {
         PATH: process.env.PATH, RUNNER_ENVIRONMENT: options.runner ?? 'github-hosted',
         PROBE_ERROR: error, RESTRICTED: options.restricted ?? '1', RETRY_ERROR: options.retry ?? '',
-        SYSTEM_BWRAP: options.binary ?? bwrap, PARSER: options.parser ?? '0',
+        SYSTEM_BWRAP: options.binary ?? bwrap, PARSER: options.parser ?? '0', MAPPING_ERROR: options.mapping ?? '',
       }});
       const read = (name: string) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim() : '';
       return {...result, calls: read('calls'), profile: read('profile')};
@@ -55,14 +59,26 @@ test('the Linux sandbox probe retries only with the system bubblewrap on a restr
   expect(run()).toMatchObject({status: 0, calls: command, profile: ''});
   for (const failure of [run(denial, {runner: 'self-hosted'}), run(denial, {restricted: '0'}),
     run(denial, {binary: 'untrusted/bwrap'}), run('missing executable'),
-    run('apply-seccomp: write uid_map: No space left on device')]) {
+    run('apply-seccomp: write uid_map: No space left on device'),
+    run('bwrap: loopback: Failed RTM_NEWLINK: No such device'),
+    run('bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted', {mapping: 'bwrap: out of memory'}),
+    run('bwrap: Creating new namespace failed: nesting depth exceeded (ENOSPC)'),
+    run('bwrap: bind mount failed: Permission denied')]) {
     expect(failure).toMatchObject({status: 1, calls: command, profile: ''});
     expect(failure.stderr).toContain('::error::');
     expect(failure.stderr).not.toContain('private-fixture');
   }
+  expect(run('bwrap: creating private-fixture: Read-only file system').stderr).toContain('bwrap mount read-only');
+  expect(run('bwrap: setup: No such file or directory').stderr).toContain('bwrap path missing');
+  expect(run('bwrap: other: Permission denied').stderr).toContain('other bwrap permission failure');
   expect(run(denial, {parser: '1'})).toMatchObject({status: 1, calls: command});
-  for (const error of [denial, 'bwrap: No permissions to create a new namespace', nested]) {
-    const repaired = run(error);
+  for (const error of [denial, 'bwrap: No permissions to create a new namespace', nested,
+    'bwrap: setting up gid map: Permission denied',
+    'bwrap: No permissions to create new namespace, likely because the kernel does not allow non-privileged user namespaces.',
+    'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted',
+    'bwrap: loopback: Failed RTM_NEWLINK: Permission denied',
+    'bwrap: loopback: Failed RTM_NEWADDR: Success']) {
+    const repaired = run(error, {mapping: denial});
     expect(repaired.status, repaired.stderr).toBe(0);
     expect(repaired.calls).toBe(command + '\n' + command);
     expect(repaired.profile).toContain('profile capsule-ci-bwrap "' + bwrap + '" flags=(unconfined)');
