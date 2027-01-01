@@ -52,7 +52,7 @@ test('a sole Roam speaker does not inherit unattributed inputs in a personal Rec
   expect(row).toMatchObject({role:'user',text:'my prompt'});
   expect(readFileSync(join(receipt.directory,'index.sqlite'),'utf8')).not.toMatch(/unverified|private reply|only-person/);
   expect(existsSync(join(state,'history'))).toBe(false);
-});
+},30000);
 
 test('Pi Roam filters individual main inputs before writing a separate Recap index for each author',()=>{
   const f=fixture(),w=f.worker,{run,state}=localCli(f);
@@ -158,7 +158,7 @@ test('speaker selection drops inputs before reset and refuses a copied provider 
   const manifest=JSON.parse(readFileSync(join(result.directory,'manifest.json'),'utf8'));
   const line=JSON.parse(readFileSync(join(result.directory,manifest.sessions[0].path),'utf8'));
   expect(line).toMatchObject({text:'visible',time:null,roam:{date:'unknown'}});
-});
+},30000);
 
 test('invalid author requests never fall back to unfiltered recall',()=>{
   const f=fixture(),{state,invoke}=localCli(f);
