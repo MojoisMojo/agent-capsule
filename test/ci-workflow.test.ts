@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join, sep} from 'node:path';
 import {parse} from 'yaml';
 import {scripts} from '../package.json';
+import {failedTestFiles} from '../scripts/test-diagnostics.ts';
 
 const workflow = parse(readFileSync(join(import.meta.dir, '../.github/workflows/ci.yml'), 'utf8'));
 const {plan, check, windows, exchange, gate} = workflow.jobs;
@@ -12,6 +13,20 @@ const steps: {id?: string; run?: string; uses?: string; if?: string; with?: Reco
 const groups = ['quality', 'core', 'migration', 'history', 'platform'];
 
 const selected = (group: string) => "contains(fromJSON(needs.plan.outputs.groups), '" + group + "')";
+
+test('sandbox failure annotations identify the selected test file without printing logs or test data', () => {
+  const files = ['readme.test.ts', 'release-workflow.test.ts', 'public-docs.test.ts'];
+  const output = [
+    'private-fixture/test/readme.test.ts:', '(pass) example',
+    'private-fixture/test/release-workflow.test.ts:', 'error: private-fixture',
+    '    at example (private-fixture/test/release-workflow.test.ts:145:19)', '(fail) private-fixture',
+    'private-fixture/test/unselected.test.ts:', '(fail) private-fixture',
+    'private-fixture/test/public-docs.test.ts:', '(fail) private-fixture', '  ^ this test timed out after 5000ms.',
+    'private-fixture/test/readme.test.ts:', '(pass) example', '2 tests failed:', '(fail) private-fixture',
+  ].join('\n');
+  expect(failedTestFiles(files, output)).toEqual(['release-workflow.test.ts:145', 'public-docs.test.ts']);
+  expect(failedTestFiles(files, 'private-fixture\n(fail) private-fixture')).toEqual([]);
+});
 
 test('the Linux sandbox probe retries only with the system bubblewrap on a restricted hosted runner', () => {
   expect(check['runs-on']).toContain("inputs.native && 'macos-latest' || 'ubuntu-24.04'");

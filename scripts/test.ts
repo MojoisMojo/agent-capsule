@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {failedTestFiles} from './test-diagnostics.ts';
 import {existsSync, mkdtempSync, readdirSync, realpathSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
@@ -77,7 +78,13 @@ try{
     cwd:directory,read:[root,directory,...runtimes],write:[directory],localNetwork:true,unixSockets:[directory],env,timeoutMs:600000});
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
-  if(result.exitCode!==0)process.exitCode=result.exitCode;
+  if(result.exitCode!==0){
+    process.exitCode=result.exitCode;
+    if(process.env.GITHUB_ACTIONS==='true'){
+      for(const location of failedTestFiles(files,result.stderr))
+        console.error('::error::Sandbox test failed in '+location);
+    }
+  }
   const coordinatorHome=mkdtempSync(join(directory,'coordinator-home-'));
   for(const file of coordinators){
     const code=await new Promise<number>((complete,reject)=>{
