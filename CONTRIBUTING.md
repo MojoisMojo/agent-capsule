@@ -63,8 +63,10 @@ Use `bun scripts/pr-plan.ts origin/dev` with the PR base ref to preview the grou
 | Windows sandbox rebuild | Quality and Platform, including Windows sandbox rebuild |
 | Host setup and executable discovery | Quality, Core and Platform |
 | SQLite snapshots for indexed sessions | Quality, Migration, History and Platform |
-| CLI helpers | Quality and Core |
-| Skill instructions | Quality, Core and History |
+| CLI help and display | Quality and Core |
+| CLI argument parsing | Quality, Core, Migration and History |
+| Source restoration | Quality, Core and Migration |
+| Interactive recall and Skill instructions | Quality, Core and History |
 | Shared code such as filesystem and compression utilities, session format specifications, build tools or workflows | All groups |
 
 Code checks run the selected groups on Linux and the Windows matrix. Quality checks that changes to sources imported directly by a PR test select that test's group. Include callers through the CLI and other indirect dependencies in the path rules too. When moving a file, map its destination before dropping the old entry.

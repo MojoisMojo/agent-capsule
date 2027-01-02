@@ -11,11 +11,10 @@ const modules: {groups: Group[]; paths: string[]}[] = [
   {groups: ['history'], paths: [
     'src/history/', 'integrations/browser/', 'scripts/check-browser.mjs',
     'src/harnesses/qoder/cli/history.ts', 'src/harnesses/qoder/desktop/history.ts',
-    'src/browser-host.ts', 'src/browser-receiver.ts',
-    'src/recall-worker.ts', 'src/cli-recall.ts', 'src/cli-recall-progress.ts',
+    'src/browser-host.ts', 'src/browser-receiver.ts', 'src/recall-worker.ts',
   ]},
   {groups: ['migration'], paths: [
-    'src/migration/', 'src/migration-paths.ts', 'src/migration-state.ts', 'src/restore-source.ts',
+    'src/migration/', 'src/migration-paths.ts', 'src/migration-state.ts',
     'src/restore-receipt.ts', 'src/restore-history.ts', 'src/desktop-restore.ts',
     'src/convert.ts', 'src/convert-stream.ts', 'src/dialect-stream.ts',
   ]},
@@ -23,14 +22,14 @@ const modules: {groups: Group[]; paths: string[]}[] = [
   // shared utilities fall through to all groups in either source layout.
   {groups: ['platform'], paths: ['src/windows-rebuild.ts']},
   {groups: ['core'], paths: [
-    'src/cli/', 'src/cli-args.ts', 'src/cli-confirm.ts', 'src/cli-error.ts', 'src/cli-help.ts',
+    'src/cli/', 'src/cli-confirm.ts', 'src/cli-error.ts', 'src/cli-help.ts',
     'src/cli-recent.ts', 'src/cli-render.ts', 'src/cli-update.ts',
     'src/cli-welcome.ts', 'src/cli-images.ts', 'src/cli-result.ts', 'src/cli-selection.ts',
     'src/cli-sessions.ts', 'src/cli-ui.ts',
     'src/convert-stream.ts', 'src/migration/conversion/stream.ts', 'src/desktop-restore.ts',
   ]},
   // Shared helpers have callers outside their own directory. Keep both
-  // layouts covered while the platform and migration modules move.
+  // layouts covered while modules move.
   {groups: ['core', 'platform'], paths: [
     'src/host-command.ts', 'src/platform/command.ts', 'src/host-locations.ts', 'src/host-setup.ts',
   ]},
@@ -38,15 +37,17 @@ const modules: {groups: Group[]; paths: string[]}[] = [
     'src/sqlite-snapshot.ts', 'src/platform/sqlite-snapshot.ts',
   ]},
   {groups: ['core', 'migration', 'platform'], paths: ['src/portable-paths.ts']},
+  {groups: ['core', 'migration'], paths: ['src/restore-source.ts', 'src/migration/restore/source.ts']},
   {groups: ['core', 'history', 'platform'], paths: [
     'src/cli-paths.ts', 'src/history/windows.ts', 'src/platform/shell.ts',
   ]},
   {groups: ['core', 'history'], paths: [
-    'src/history/collect.ts', 'src/cli-progress.ts',
+    'src/history/collect.ts', 'src/cli-progress.ts', 'src/cli-recall.ts', 'src/cli-recall-progress.ts',
     'skills/', 'integrations/claude/skills/', 'integrations/antigravity/skills/',
     'src/skill-setup.ts', 'src/skill-recipe.ts',
   ]},
   {groups: ['core', 'history', 'migration'], paths: [
+    'src/cli-args.ts', 'src/cli/args.ts',
     'src/transport/', 'src/binary-frames.ts', 'src/image-transfer.ts', 'src/remotes.ts',
     'src/static-hub.ts', 'src/ssh.ts', 'src/ssh-bootstrap.ts', 'src/ssh-login.ts',
     'src/ssh-remote.ts', 'src/ssh-runtime.ts', 'src/http-listener.ts', 'integrations/pi-roam/',

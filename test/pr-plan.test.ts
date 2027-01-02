@@ -19,8 +19,9 @@ test('documentation alone is lightweight, while contracts and shared changes run
 
 test('affected suites accumulate across source modules, tests and layout changes', () => {
   expect(plan(['src/history/read.ts', 'README.md'])).toEqual(['quality', 'history']);
+  expect(plan(['src/cli-help.ts', 'src/cli/help.ts'])).toEqual(['quality', 'core']);
   expect(plan(['src/cli-ui.ts', 'src/cli/ui.ts'])).toEqual(['quality', 'core']);
-  expect(plan(['src/migration/restore/source.ts', 'src/restore-source.ts'])).toEqual(['quality', 'migration']);
+  expect(plan(['src/migration/paths.ts', 'src/migration-paths.ts'])).toEqual(['quality', 'migration']);
   expect(plan(['src/windows-rebuild.ts'])).toEqual(['quality', 'platform']);
   expect(plan(['src/migration/paths.ts', 'integrations/browser/auto.js', 'src/history/web.ts']))
     .toEqual(['quality', 'migration', 'history']);
@@ -39,6 +40,25 @@ test('affected suites accumulate across source modules, tests and layout changes
   ]));
   const browser = ['test/history-ssh.test.ts', 'scripts/check-browser.mjs', 'integrations/browser/auto.js'];
   expect(plan(browser)).toEqual(['quality', 'history']);
+});
+
+test('CLI argument changes exercise History exports and Migration archive exchange', () => {
+  for (const file of ['src/cli-args.ts', 'src/cli/args.ts']) {
+    expect(plan([file]), file).toEqual(['quality', 'core', 'migration', 'history']);
+  }
+});
+
+test('Core covers interactive recall through the packaged CLI', () => {
+  for (const file of ['src/cli-recall.ts', 'src/cli-recall-progress.ts']) {
+    expect(plan([file]), file).toEqual(['quality', 'core', 'history']);
+  }
+  expect(plan(['src/recall-worker.ts'])).toEqual(['quality', 'history']);
+});
+
+test('Core covers same-harness restoration through the CLI', () => {
+  for (const file of ['src/restore-source.ts', 'src/migration/restore/source.ts']) {
+    expect(plan([file]), file).toEqual(['quality', 'core', 'migration']);
+  }
 });
 
 test('shared platform utilities keep indirect callers such as Core symlink restoration covered', () => {
@@ -85,14 +105,14 @@ test('git diff includes the old name, deleted files and literal newlines, and re
     expect(planFromGit(base, cwd, true)).toEqual(['docs']);
     expect(planFromGit('does-not-exist', cwd)).toEqual(full);
     mkdirSync(join(cwd, 'src'));
-    writeFileSync(join(cwd, 'src/restore-source.ts'), 'move');
+    writeFileSync(join(cwd, 'src/migration-paths.ts'), 'move');
     writeFileSync(join(cwd, 'src/cli-help.ts'), 'delete');
     git('add', '.');
     git('commit', '-qm', 'before rename');
     const before = git('rev-parse', 'HEAD');
     git('rm', '-q', 'src/cli-help.ts');
     mkdirSync(join(cwd, 'docs'));
-    renameSync(join(cwd, 'src/restore-source.ts'), join(cwd, 'docs', process.platform === 'win32' ? 'new name.md' : 'new\nname.md'));
+    renameSync(join(cwd, 'src/migration-paths.ts'), join(cwd, 'docs', process.platform === 'win32' ? 'new name.md' : 'new\nname.md'));
     git('add', '.');
     git('commit', '-qm', 'move and remove');
     expect(planFromGit(before, cwd, true)).toEqual(['quality', 'core', 'migration']);
