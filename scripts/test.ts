@@ -85,6 +85,7 @@ if(nodeExecutable){
 env.PATH=sandboxToolPath(toolDirs);
 try{
   const result=await runSandboxed({argv:[process.execPath,'--no-env-file','test',...files.map(name=>join(root,'test',name))],
+    allowPty:files.includes('cli-feedback.test.ts'),
     cwd:directory,read:[root,directory,...runtimes],write:[directory],localNetwork:true,unixSockets:[directory],env,timeoutMs:600000});
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
