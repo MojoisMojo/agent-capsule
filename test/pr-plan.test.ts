@@ -49,10 +49,9 @@ test('CLI argument changes exercise History exports and Migration archive exchan
 });
 
 test('Core covers interactive recall through the packaged CLI', () => {
-  for (const file of ['src/cli-recall.ts', 'src/cli-recall-progress.ts']) {
+  for (const file of ['src/cli-recall.ts', 'src/cli-recall-progress.ts', 'src/recall-worker.ts']) {
     expect(plan([file]), file).toEqual(['quality', 'core', 'history']);
   }
-  expect(plan(['src/recall-worker.ts'])).toEqual(['quality', 'history']);
 });
 
 test('Core covers same-harness restoration through the CLI', () => {

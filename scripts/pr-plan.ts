@@ -11,7 +11,7 @@ const modules: {groups: Group[]; paths: string[]}[] = [
   {groups: ['history'], paths: [
     'src/history/', 'integrations/browser/', 'scripts/check-browser.mjs',
     'src/harnesses/qoder/cli/history.ts', 'src/harnesses/qoder/desktop/history.ts',
-    'src/browser-host.ts', 'src/browser-receiver.ts', 'src/recall-worker.ts',
+    'src/browser-host.ts', 'src/browser-receiver.ts',
   ]},
   {groups: ['migration'], paths: [
     'src/migration/', 'src/migration-paths.ts', 'src/migration-state.ts',
@@ -42,7 +42,8 @@ const modules: {groups: Group[]; paths: string[]}[] = [
     'src/cli-paths.ts', 'src/history/windows.ts', 'src/platform/shell.ts',
   ]},
   {groups: ['core', 'history'], paths: [
-    'src/history/collect.ts', 'src/cli-progress.ts', 'src/cli-recall.ts', 'src/cli-recall-progress.ts',
+    'src/history/collect.ts', 'src/cli-progress.ts',
+    'src/cli-recall.ts', 'src/cli-recall-progress.ts', 'src/recall-worker.ts',
     'skills/', 'integrations/claude/skills/', 'integrations/antigravity/skills/',
     'src/skill-setup.ts', 'src/skill-recipe.ts',
   ]},
