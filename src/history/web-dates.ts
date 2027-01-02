@@ -144,6 +144,17 @@ export function webDateIndex(db:DatabaseSync,existing:(clients:WebClient[])=>Ite
   const snapshot=db.prepare('INSERT OR IGNORE INTO web_preview_lines(sid,line,token,day,activity) VALUES(?,?,?,?,?)');
   const activity=db.prepare('INSERT OR IGNORE INTO gemini_activities VALUES(?,?,?,?)');
   const complementary=db.prepare('SELECT 1 FROM gemini_activities WHERE sid=? AND prompt IS NOT NULL AND answered<>?');
+  const replies=db.prepare(`SELECT s.path,s.sha FROM messages m JOIN sessions s ON s.id=m.sid
+    WHERE m.at=(SELECT at FROM messages WHERE sid=? AND line=1) AND m.line=2 AND s.source='import:gemini'`);
+  function complementsTakeout(sid:string,answered:boolean,versionPath:(sha:string)=>string){
+    if(!complementary.get(sid,Number(answered)))return false;
+    // Older keep-both imports saved the reply under a version of the prompt.
+    // Leave edits on the original conflict path when that exact version exists.
+    if(answered)for(const {path,sha} of replies.iterate(sid)){
+      if(path===versionPath(String(sha)))return false;
+    }
+    return true;
+  }
   function add(sid:string,harness:string,flags:readonly string[],messages:Message[]){
     const preview=Number(flags.includes('visible-only'));
     if(harness==='gemini' && !preview && (flags.includes('single-turn') || flags.includes('prompt-only'))){
@@ -202,7 +213,7 @@ export function webDateIndex(db:DatabaseSync,existing:(clients:WebClient[])=>Ite
       UNION ALL SELECT ds,dl,asked,1,activity FROM matches UNION ALL SELECT ds,dl+1,answered,1,activity FROM matches;
     `);
   }
-  return {add,reconcile,complementsTakeout:(sid:string,answered:boolean)=>!!complementary.get(sid,Number(answered))};
+  return {add,reconcile,complementsTakeout};
 }
 
 // A previous release can still be in use on this machine and append new

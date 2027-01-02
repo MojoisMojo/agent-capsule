@@ -3,7 +3,10 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from '../src/sqlite.ts';
-import {exportHistory,importHistory,upgradeBrowserHistory} from '../src/history/transfer.ts';
+import {prepareSession} from '../src/history/collect.ts';
+import {digest} from '../src/history/messages.ts';
+import {readTakeout} from '../src/history/takeout.ts';
+import {exportHistory,importHistory,importSessions,upgradeBrowserHistory} from '../src/history/transfer.ts';
 import {historyStatus} from '../src/history/status.ts';
 import {searchHistory} from '../src/history/search.ts';
 
@@ -99,6 +102,33 @@ test('Takeout repairs existing copies on upgrade and after offline transfer with
   const target=join(root,'destination');
   await importHistory(archive,false,target);
   for(const dir of [home,target])expect(counts(dir)).toEqual({sessions:1,messages:2,user:1,assistant:1});
+});
+
+test('an edited Takeout reply still conflicts after upgrading a kept version or adding a complement',async()=>{
+  const json=join(root,'MyActivity.json');
+  writeFileSync(json,JSON.stringify([{header:'Gemini Apps',title:'Prompted continue',time:'2025-01-02T15:04:05.000Z'}]));
+  for(const legacy of [true,false]){
+    const dir=join(home,legacy?'old':'new');
+    await importHistory(json,false,dir);
+    writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>original reply')));
+    if(legacy){
+      // Before complements, keep-both stored the HTML under a version of the JSON path.
+      await importSessions(dir,false,async add=>readTakeout(file,session=>{
+        const {entry}=prepareSession(root,'import:gemini',session);
+        add('import:gemini',{...session,id:digest(session.id,entry.sha256)});
+      }));
+      const db=new DatabaseSync(join(dir,'history','index.sqlite'));
+      try{db.exec('DROP TABLE gemini_activities; DELETE FROM web_dates');}finally{db.close();}
+      await upgradeBrowserHistory(dir);
+    }else expect(await importHistory(file,false,dir)).toMatchObject({imported:1,conflicts:0});
+    expect(await importHistory(file,false,dir)).toMatchObject({duplicates:1,imported:0,conflicts:0});
+    writeFileSync(file,wrap(card('Prompted continue<br>'+date+'<br>edited reply')));
+    expect(await importHistory(file,false,dir)).toMatchObject({imported:0,conflicts:1,keptBoth:0});
+    expect(historyStatus(dir,undefined,2025).annual?.clients.gemini).toEqual({sessions:1,messages:2,user:1,assistant:1});
+    expect(await importHistory(file,true,dir)).toMatchObject({imported:1,conflicts:1,keptBoth:1});
+    expect(await importHistory(file,true,dir)).toMatchObject({imported:0,duplicates:1,conflicts:0});
+    expect(searchHistory(['reply'],{role:'assistant'},dir).items).toHaveLength(2);
+  }
 });
 
 test('a second spelling of a precise Takeout time does not undo a unique match or hide a changed reply',async()=>{

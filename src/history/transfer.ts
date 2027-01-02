@@ -12,7 +12,7 @@ import {canBrowse,collectHistory,exportDirectory,prepareSession,recoverInterrupt
 import {harnessScope,selectedProfile} from './harness-scope.ts';
 import {webSnapshot} from './web-archive.ts';
 import {missingWebIndexes,webDateIndex} from './web-dates.ts';
-import {indexName} from './index.ts';
+import {indexName,sessionPath} from './index.ts';
 import type {DatabaseSync} from '../sqlite.ts';
 import {webImportHint,webLines,type WebCoverage} from './web-coverage.ts';
 import {historyFrames} from './frames.ts';
@@ -190,9 +190,13 @@ export async function importSessions(home:string,keepBoth:boolean,read:(add:(sou
         if(web)dates??=webDateIndex(index.db,clients=>webSnapshot(home,clients,index.db));
         // When both formats spell the timestamp identically, their paths
         // collide. Keep both originals so later activity can revise a match.
-        if(source==='import:gemini' && dates?.complementsTakeout(digest(file.entry.path),result.gaps.includes('single-turn'))){
-          result={...result,id:digest(result.id,'takeout-complement')};
-          file=prepareSession(folder,source,result);
+        if(source==='import:gemini' && dates){
+          const {id,harness,profile,path,gaps}=file.entry;
+          const versionPath=(sha:string)=>sessionPath(source,harness,profile,digest(id,sha));
+          if(dates.complementsTakeout(digest(path),gaps.includes('single-turn'),versionPath)){
+            result={...result,id:digest(id,'takeout-complement')};
+            file=prepareSession(folder,source,result);
+          }
         }
         const existing=index.existing(file.entry);
         // The same alternate may belong to two kept versions. Deduplicate
