@@ -758,13 +758,14 @@ export function codexSubmittedUser(event:RecordValue):{text:string;media:boolean
 }
 
 export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<RecordValue> {
-  let first=true,active=false;
-  let submitted:{text:string;media:boolean;event:Json}|undefined;
+  let first=true,active=false,inTask=false;
+  let submitted:{text:string;media:boolean;event:Json;steer:boolean}|undefined;
   const pending:CodexPending=new Map();
   const imported=new CodexImportedContext();
   function* flushUser():Generator<RecordValue>{
     if(!submitted)return;
-    yield {role:'user',content:[{type:'text',text:submitted.text}],timestamp:0,...(submitted.media?{teachingMedia:true}:{})};
+    yield {role:'user',content:[{type:'text',text:submitted.text}],timestamp:0,
+      ...(submitted.media?{teachingMedia:true}:{}),...(submitted.steer?{teachingSteer:true}:{})};
     submitted=undefined;
   }
   for(const row of rows){
@@ -778,13 +779,16 @@ export function* codexTeachingMessages(rows:Iterable<RecordValue>):Generator<Rec
       if(submitted && submitted.event!==item.type && submitted.text===user.text){
         submitted.media ||= user.media;
       }else{
-        yield* flushUser();submitted={...user,event:item.type};
+        // Another submission inside an open task steers that task. Legacy
+        // histories without task events still require an answer per input.
+        yield* flushUser();submitted={...user,event:item.type,steer:active&&inTask};
       }
       active=true;
     }else if(row.type==='event_msg'&&['task_complete','turn_complete','task_started','turn_started','turn_aborted'].includes(String(item.type))){
       yield* flushUser();
       if(pending.size)reject('CODEX_UNFLUSHED_TURN','incomplete teaching tool lifecycle');
       if(active&&item.type==='turn_aborted')yield {role:'abortedCodexTurn',content:[]};
+      inTask=item.type==='task_started'||item.type==='turn_started';
       active=false;
     }else if(active&&row.type==='response_item'){
       if(item.type==='agent_message'||item.type==='reasoning'||item.type==='message'&&item.role!=='assistant')continue;

@@ -8,7 +8,7 @@ import {claudeFromView} from './claude-import.ts';
 import {codexExitIndex,foldResult,resultOutputBytes} from './fold-tool-result.ts';
 import {dshAuthoredView} from './dsh-authored-view.ts';
 import {groupCodexCalls} from './codex-calls.ts';
-import {codexFromView,codexTeachingMessages} from './codex-rollout.ts';
+import {codexFromView,codexId,codexRecord,codexTeachingMessages} from './codex-rollout.ts';
 import {createHash} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -149,9 +149,9 @@ export function automaticTextShare(options:TextSelection){
 }
 
 // Buffer the current exchange on disk. A user can add several instructions
-// before the first reply. Tool-only or aborted exchanges must not contribute
+// while the agent works. Tool-only or aborted exchanges must not contribute
 // messages, file references or global skills to an automatic text export.
-function answeredText(rows:Iterable<RecordValue>,db:DatabaseSync){
+function answeredText({rows,codex}:ReturnType<typeof sourceMessages>,db:DatabaseSync){
   db.exec('CREATE TABLE exchange(seq INTEGER PRIMARY KEY,turn INTEGER,body TEXT)');
   const add=db.prepare('INSERT INTO exchange(turn,body) VALUES(?,?)');
   const clear=db.prepare('DELETE FROM exchange');
@@ -168,12 +168,12 @@ function answeredText(rows:Iterable<RecordValue>,db:DatabaseSync){
     for(const row of desktopMessages(rows)){
       if(row.role==='system')continue;
       if(row.role==='user'){
-        if(reply)yield* flush();
+        if(reply&&!(codex&&row.teachingSteer===true))yield* flush();
         total++;
         if(!reduceMessage(row,'text'))continue;
-        started=true;
+        started=true;answered=false;
       }else if(!started)continue;
-      else if(row.role==='abortedCodexTurn'){
+      else if(codex&&row.role==='abortedCodexTurn'){
         answered=false;
         yield* flush();
         continue;
@@ -216,24 +216,42 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
   const nativeExit=!depth&&image.harness==='codex'?codexExitIndex(db,jsonLines(nativeBytes(store,image))):undefined;
   const input=sourceMessages(store,image,db,options.leaf);
   const automatic=automaticTextShare(options)?answeredText(input,db):undefined;
+  const interrupted=new Set<number>(),steered=new Set<number>();
   const selectedTurns:number[]=[],messages:string[]=[];
   db.exec('CREATE TABLE teaching(seq INTEGER PRIMARY KEY,turn INTEGER NOT NULL,body TEXT NOT NULL); CREATE INDEX teaching_turn ON teaching(turn,seq)');
   const insert=db.prepare('INSERT INTO teaching VALUES(?,?,?)');
   let turn=0,keep=false,terminal=false,folded=0,lastQuestion=false;
   const pending=new Map<string,RecordValue>();
-  const complete=()=>{if(keep&&(!terminal||pending.size))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');};
+  const complete=(intermediate=false)=>{
+    if(keep&&(pending.size||!terminal&&!intermediate))throw new Error('Selected turn is not a closed user/assistant/tool checkpoint');
+  };
   let previousUser=false;
-  for(const item of automatic?.messages??numbered(input)) {
+  for(const item of automatic?.messages??numbered(input.rows)) {
     const {row}=item;
     if(row.role==='system')continue;
     if(row.role==='user'){
-      if(!automatic||!previousUser)complete();
+      const selected=!ranges.length||ranges.some(({first,last})=>item.turn>=first&&item.turn<=last);
+      if(input.codex&&row.teachingSteer===true){
+        // A partial reply before a steering input cannot close a window.
+        delete row.teachingSteer;
+        terminal=false;
+        if(keep&&selected)steered.add(item.turn);
+      }
+      complete(steered.has(item.turn)||interrupted.has(turn)||!!automatic&&previousUser);
       turn=item.turn;terminal=false;
-      keep=!ranges.length||ranges.some(({first,last})=>turn>=first&&turn<=last);
+      keep=selected;
       if(keep)selectedTurns.push(turn);
     }
     previousUser=row.role==='user';
     if(!keep)continue;
+    // A canceled task can precede another input, but cannot supply a
+    // completed answer for --turns or stand in for a final checkpoint.
+    if(input.codex&&row.role==='abortedCodexTurn'){
+      if(!depth||ranges.length)throw new Error('Codex turn '+turn+' was interrupted. Choose completed turns with --turns.');
+      interrupted.add(turn);
+      terminal=lastQuestion=false;
+      continue;
+    }
     lastQuestion=row.role==='user' && (typeof row.content==='string'?!!row.content.trim():
       Array.isArray(row.content) && !!row.content.length && row.content.every(item=>item && typeof item==='object' && !Array.isArray(item) &&
         item.type==='text' && typeof item.text==='string' && !!item.text.trim()));
@@ -309,7 +327,23 @@ export function selectedChat(store:Store,source:string,image:Image,options:Proje
     }
     if(image.harness==='claude'){yield* claudeFromView(messagesFor(),workspace,session,[]);return;}
     if(image.harness==='codex'){
-      yield* codexFromView(messagesFor(),workspace,session,[]);
+      if(!interrupted.size&&!steered.size){yield* codexFromView(messagesFor(),workspace,session,[]);return;}
+      // Keep task boundaries in the rebuilt native log. A later text share
+      // must still distinguish interrupted drafts from answered exchanges.
+      let turn_id='';
+      for(const [i,turn] of selectedTurns.entries()){
+        const rows=codexFromView(messagesFor(turn),workspace,session,[]);
+        const meta=rows.next().value;
+        if(!i)yield meta!;
+        if(unanswered&&turn===selectedTurns.at(-1)){yield* rows;return;}
+        if(!steered.has(turn)){
+          turn_id=codexId(session+'-turn-'+turn);
+          yield codexRecord('event_msg',{type:'task_started',turn_id});
+        }
+        yield* rows;
+        if(!steered.has(selectedTurns[i+1]))yield codexRecord('event_msg',interrupted.has(turn)
+          ?{type:'turn_aborted',turn_id,reason:'interrupted'}:{type:'task_complete',turn_id,last_agent_message:null});
+      }
       return;
     }
     if(image.harness==='pi'){
@@ -358,8 +392,9 @@ export function* selectedMessages(messages:Iterable<RecordValue>,turns?:string){
 }
 
 function sourceMessages(store:Store,image:SessionSnapshot,db:DatabaseSync,leaf?:string){
-  return codexLineageDescriptor(store.json(image.view.header))
-    ? visibleMessages(store,image) : authoredMessages(store,image,db,leaf);
+  const inherited=codexLineageDescriptor(store.json(image.view.header));
+  const rows=inherited?visibleMessages(store,image):authoredMessages(store,image,db,leaf);
+  return {rows,codex:image.harness==='codex'&&!inherited};
 }
 
 // Select evidence before reducing the chat. A tool read on a discarded branch
@@ -371,7 +406,7 @@ export function withEvidence<T>(store:Store,image:SessionSnapshot,options:TextSe
     return run((function*(){for(const {row} of selection.messages)yield row;})());
   });
   if(turns===undefined&&!leaf)return run(visibleMessages(store,image));
-  return withTrajectory(db=>run(selectedMessages(sourceMessages(store,image,db,leaf),turns)));
+  return withTrajectory(db=>run(selectedMessages(sourceMessages(store,image,db,leaf).rows,turns)));
 }
 
 function* visibleMessages(store:Store,image:SessionSnapshot){

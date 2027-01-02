@@ -3,7 +3,8 @@ import {afterEach,expect,test} from 'bun:test';
 import {mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {Store,saveFromImage,saveCaptureRecords,load,type RecordValue} from '../src/index.ts';
+import {Store,save,saveFromImage,saveCaptureRecords,load,createBundle,unbundle,type RecordValue} from '../src/index.ts';
+import {codexId,codexRecord,CODEX_VERSION} from '../src/codex-rollout.ts';
 import {treePaths} from '../src/inspect.ts';
 import {chatModes,fileModes,pathModes,saveSettings,skillModes} from '../src/save-options.ts';
 
@@ -293,4 +294,88 @@ test('automatic text keeps follow-ups with their reply and excludes unanswered t
   expect(()=>save({...flags,chat:'calls'})).toThrow('closed');
   capture.native.splice(-4);
   expect(()=>save(flags)).toThrow('No answered text to share');
+});
+
+test('Codex saves keep interrupted history between answers without sharing it as an answered exchange',async()=>{
+  const {store,root,workspace,put}=fixture(),session=join(root,'rollout.jsonl');
+  const event=(type:string)=>codexRecord('event_msg',{type});
+  const response=(item:RecordValue)=>codexRecord('response_item',item);
+  const ask=(text:string)=>[event('task_started'),
+    response({type:'message',role:'user',content:[{type:'input_text',text}]}),
+    codexRecord('event_msg',{type:'user_message',message:text,local_images:[]})];
+  const reply=(text:string)=>response({type:'message',role:'assistant',content:[{type:'output_text',text}]});
+  const call=response({type:'function_call',name:'exec_command',call_id:'check',arguments:'{"cmd":"cat src/used"}'});
+  const result=response({type:'function_call_output',call_id:'check',output:'Raw data'});
+  const rows=[codexRecord('session_meta',{id:codexId('interrupted'),cwd:workspace,originator:'codex_exec',
+    timestamp:new Date(0).toISOString(),cli_version:CODEX_VERSION}),
+    ...ask('First'),reply('First answer'),event('task_complete'),
+    ...ask('Canceled early'),event('turn_aborted'),
+    ...ask('Canceled after tool'),call,result,event('turn_aborted'),
+    ...ask('Canceled after text'),reply('Draft reply'),
+    codexRecord('event_msg',{type:'user_message',message:'One more request'}),event('turn_aborted'),
+    ...ask('Last'),reply('Last answer'),event('task_complete')];
+  const write=(input:RecordValue[])=>put(session,input.map(row=>JSON.stringify(row)+'\n').join(''));
+  write(rows);
+  const source={harness:'codex' as const,workspace,session};
+  const settings={workspace:'none',skills:'none',paths:'remap'};
+  const capture=(chat:string,turns?:string)=>save(store,{...source,...saveSettings({...settings,chat,turns})}).image;
+  const view=(id:string)=>store.image(id).view.messages.map(key=>store.json<any>(key));
+  const text=(id:string)=>view(id).flatMap(row=>row.content[0].text??[]);
+  const completed=['First','First answer','Last','Last answer'];
+  const history=['First','First answer','Canceled early','Canceled after tool','Canceled after text','Draft reply','One more request','Last','Last answer'];
+  const calls=capture('calls');
+  expect(store.image(calls).workflow).toMatchObject({sourceTurns:6,selectedTurns:[1,2,3,4,5,6]});
+  expect(view(calls).slice(4,6)).toMatchObject([
+    {role:'assistant',content:[{type:'toolCall',id:'check',arguments:{cmd:'cat src/used'}}]},
+    {role:'toolResult',toolCallId:'check',content:[{text:'[omitted]'}]},
+  ]);
+  expect(text(calls).filter(value=>value!=='[omitted]')).toEqual(history);
+  const archive=join(root,'saved.capsule'),receiver=new Store(join(root,'receiver'));
+  await createBundle(store,calls,archive);
+  expect((await unbundle(receiver,archive)).image).toBe(calls);
+  const loaded=load(receiver,calls,join(root,'restored'),'codex');
+  const native=readFileSync(loaded.session,'utf8');
+  expect(native.match(/turn_aborted/g)).toHaveLength(3);
+  expect(native).not.toMatch(/abortedCodexTurn|teachingSteer|Raw data/);
+  expect(native).toContain('Last answer');
+  const again=save(receiver,{harness:'codex',workspace:loaded.workspace,session:loaded.session,...saveSettings({...settings,chat:'calls'})});
+  expect(receiver.image(again.image).view.messages).toEqual(store.image(calls).view.messages);
+  expect(text(capture('text'))).toEqual(history);
+  expect(text(capture('full'))).toContain('Raw data');
+  expect(text(capture('calls','1,6'))).toEqual(completed);
+  expect(()=>capture('calls','3')).toThrow('Codex turn 3');
+  expect(()=>capture('calls','4')).toThrow('closed');
+  const share=saveSettings({...settings,share:true});
+  for(const {image} of [save(store,{...source,...share}),saveFromImage(store,calls,share)]){
+    expect(store.image(image).workflow).toMatchObject({sourceTurns:6,selectedTurns:[1,6]});
+    expect(text(image)).toEqual(completed);
+  }
+  write([...rows,...ask('Pending'),reply('Discarded tail'),event('turn_aborted')]);
+  expect(text(capture('text'))).toEqual([...history,'Pending']);
+  write(rows.filter(row=>row!==result));
+  expect(()=>capture('calls')).toThrow('CODEX_UNFLUSHED_TURN');
+});
+
+test('Codex steering after a paired tool result belongs to the same task',()=>{
+  const {store,root,workspace,put}=fixture(),session=join(root,'rollout.jsonl');
+  const event=(type:string)=>codexRecord('event_msg',{type});
+  const prompt=(text:string)=>codexRecord('event_msg',{type:'item_completed',item:{type:'UserMessage',content:[{type:'text',text}]}});
+  const reply=(text:string)=>codexRecord('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text}]});
+  const rows=[codexRecord('session_meta',{id:codexId('steered'),cwd:workspace,originator:'codex_exec',
+    timestamp:new Date(0).toISOString(),cli_version:CODEX_VERSION}),
+    event('task_started'),prompt('Read the file'),
+    codexRecord('response_item',{type:'function_call',name:'exec_command',call_id:'check',arguments:'{"cmd":"cat src/used"}'}),
+    codexRecord('response_item',{type:'function_call_output',call_id:'check',output:'Raw data'}),
+    prompt('Summarize it'),reply('Summary'),event('task_complete')];
+  const write=()=>put(session,rows.map(row=>JSON.stringify(row)+'\n').join(''));
+  write();
+  const capture=()=>save(store,{harness:'codex',workspace,session,...saveSettings({chat:'calls',workspace:'none',skills:'none',paths:'remap'})});
+  const saved=capture();
+  const view=(id:string)=>store.image(id).view.messages.map(key=>store.json<any>(key));
+  expect(view(saved.image).map(row=>row.role)).toEqual(['user','assistant','toolResult','user','assistant']);
+  const share=saveFromImage(store,saved.image,saveSettings({share:true,skills:'none'}));
+  expect(view(share.image).map(row=>row.content[0].text)).toEqual(['Read the file','Summarize it','Summary']);
+  rows.splice(5,0,event('task_complete'),event('task_started'));
+  write();
+  expect(capture).toThrow('closed');
 });
